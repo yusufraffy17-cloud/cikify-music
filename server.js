@@ -10,7 +10,51 @@ import path from 'node:path';
 import os from 'node:os';
 import dns from 'node:dns/promises';
 import { fileURLToPath } from 'node:url';
-import { scrapeYouTubeQuery } from './scripts/scrape-youtube.mjs';
+
+const YT_SCRAPE_HEADERS = {
+  'User-Agent':
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+  'Accept-Language': 'en-US,en;q=0.9',
+};
+
+function extractVideoRenderers(obj, out = []) {
+  if (!obj || typeof obj !== 'object') return out;
+  if (obj.videoRenderer && obj.videoRenderer.videoId) {
+    out.push(obj.videoRenderer);
+    return out;
+  }
+  if (Array.isArray(obj)) {
+    for (const item of obj) extractVideoRenderers(item, out);
+  } else {
+    for (const key of Object.keys(obj)) {
+      extractVideoRenderers(obj[key], out);
+    }
+  }
+  return out;
+}
+
+async function scrapeYouTubeQuery(query, attempt = 1) {
+  const url = `https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`;
+  try {
+    const res = await fetch(url, { headers: YT_SCRAPE_HEADERS, signal: AbortSignal.timeout(10000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const html = await res.text();
+    const marker = 'var ytInitialData = ';
+    const idx = html.indexOf(marker);
+    if (idx < 0) return [];
+    const start = idx + marker.length;
+    const end = html.indexOf(';</script>', start);
+    if (end < 0) return [];
+    const data = JSON.parse(html.slice(start, end));
+    return extractVideoRenderers(data);
+  } catch (err) {
+    if (attempt < 2) {
+      await new Promise((r) => setTimeout(r, 500));
+      return scrapeYouTubeQuery(query, attempt + 1);
+    }
+    return [];
+  }
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -1112,7 +1156,12 @@ export async function handleRequest(req, res) {
   // API: Catalog
   if (url.pathname === '/api/catalog' && req.method === 'GET') {
     try {
-      const raw = await fs.readFile(CATALOG_PATH, 'utf8');
+      let raw;
+      try {
+        raw = await fs.readFile(CATALOG_PATH, 'utf8');
+      } catch {
+        raw = await fs.readFile(path.join(PUBLIC_DIR, 'data', 'catalog.json'), 'utf8');
+      }
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-cache',

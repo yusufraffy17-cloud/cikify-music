@@ -3,7 +3,7 @@
   "outputDirectory": "public",
   "functions": {
     "api/index.js": {
-      "includeFiles": "{data/**,scripts/**,server.js}"
+      "includeFiles": "{data/**,public/data/**,server.js}"
     }
   },
   "rewrites": [

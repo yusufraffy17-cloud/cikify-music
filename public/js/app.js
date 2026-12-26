@@ -11,6 +11,8 @@ const STORAGE_DEVICE_ID = 'cikify_device_id_v1';
 const STORAGE_LYRIC_OFFSETS = 'cikify_lyric_offsets_v1';
 const STORAGE_CLOUD_AUDIO = 'cikify_cloud_audio_v1';
 const STORAGE_GH_TOKEN = 'cikify_gh_token_v1';
+const STORAGE_LOCK_ACTIVE = 'cikify_locked_v1';
+const LOCK_PIN = '0000';
 
 // ================= STATE =================
 
@@ -97,6 +99,11 @@ const state = {
   ghPickSource: 'liked', // liked | playlist | search
   ghSelectedTrackIds: [],
   ghSelectedFiles: [],
+
+  // Screen Lock (PIN 0000 + Wake Lock Anti-Sleep)
+  isLocked: false,
+  pinBuffer: '',
+  wakeLockSentinel: null,
 
   // Cross-Device Sync (Cikify Connect — iPhone <-> Laptop live follow!)
   deviceId: getOrCreateDeviceId(),
@@ -207,6 +214,18 @@ const el = {
   openQueueBtn: document.getElementById('openQueueBtn'),
   openConnectBarBtn: document.getElementById('openConnectBarBtn'),
   openConnectTopBtn: document.getElementById('openConnectTopBtn'),
+  lockAppBtn: document.getElementById('lockAppBtn'),
+  fsLockBtn: document.getElementById('fsLockBtn'),
+  pinLockOverlay: document.getElementById('pinLockOverlay'),
+  pinLockStatusText: document.getElementById('pinLockStatusText'),
+  lockCoverImg: document.getElementById('lockCoverImg'),
+  lockTrackTitle: document.getElementById('lockTrackTitle'),
+  lockTrackArtist: document.getElementById('lockTrackArtist'),
+  lockActiveLyric: document.getElementById('lockActiveLyric'),
+  pinDots: document.getElementById('pinDots'),
+  pinErrorMsg: document.getElementById('pinErrorMsg'),
+  pinClearBtn: document.getElementById('pinClearBtn'),
+  pinBackspaceBtn: document.getElementById('pinBackspaceBtn'),
   openFullscreenBtn: document.getElementById('openFullscreenBtn'),
   installPwaBtn: document.getElementById('installPwaBtn'),
 
@@ -1284,7 +1303,14 @@ function syncActiveLyricLine(currentSec, forceScroll = false) {
   }
 }
 
+function syncLockScreenLyric() {
+  if (!el.lockActiveLyric) return;
+  const line = state.activeLyricIndex >= 0 ? state.lyricsLines[state.activeLyricIndex]?.text : '';
+  el.lockActiveLyric.textContent = line || (state.currentTrack ? `${state.currentTrack.title} · ${state.currentTrack.artist}` : 'Masukkan PIN untuk membuka kunci');
+}
+
 function updateActiveLyricClasses(autoScroll = true, instant = false) {
+  syncLockScreenLyric();
   const idx = state.activeLyricIndex;
   const containers = [
     el.npLyricsBody,
@@ -3595,6 +3621,10 @@ function updateNowPlayingUI() {
   el.fsCoverImg.src = t.thumbnail;
   el.fsTitle.textContent = t.title;
   el.fsArtist.textContent = t.artist;
+  if (el.lockCoverImg) el.lockCoverImg.src = t.thumbnail;
+  if (el.lockTrackTitle) el.lockTrackTitle.textContent = t.title;
+  if (el.lockTrackArtist) el.lockTrackArtist.textContent = t.artist;
+  syncLockScreenLyric();
   if (el.lfTitle) el.lfTitle.textContent = t.title;
   if (el.lfArtist) el.lfArtist.textContent = t.artist;
   if (el.lfOffsetVal) el.lfOffsetVal.textContent = formatOffsetLabel(getCurrentLyricOffset());
@@ -3718,6 +3748,93 @@ function setVideoMode(enabled) {
     el.ytHost.style.bottom = 'auto';
     el.ytHost.style.width = '240px';
     el.ytHost.style.height = '240px';
+  }
+}
+
+// ================= PIN SCREEN LOCK (PIN: 0000 + SCREEN WAKE LOCK ANTI-SLEEP) =================
+
+async function requestWakeLock() {
+  if (!('wakeLock' in navigator) || !state.isLocked) {
+    if (el.pinLockStatusText) el.pinLockStatusText.textContent = 'Layar Terkunci · Butuh PIN';
+    return;
+  }
+  try {
+    state.wakeLockSentinel = await navigator.wakeLock.request('screen');
+    if (el.pinLockStatusText) el.pinLockStatusText.textContent = 'Layar Terkunci · Anti-Sleep Aktif';
+    state.wakeLockSentinel.addEventListener('release', () => {
+      state.wakeLockSentinel = null;
+    });
+  } catch {
+    if (el.pinLockStatusText) el.pinLockStatusText.textContent = 'Layar Terkunci · Butuh PIN';
+  }
+}
+
+async function releaseWakeLock() {
+  try {
+    await state.wakeLockSentinel?.release();
+  } catch {}
+  state.wakeLockSentinel = null;
+}
+
+function renderPinDots(isError = false) {
+  if (!el.pinDots) return;
+  const dots = el.pinDots.querySelectorAll('.pin-dot');
+  dots.forEach((dot, i) => {
+    dot.classList.toggle('is-filled', i < state.pinBuffer.length);
+    dot.classList.toggle('is-error', isError);
+  });
+}
+
+function activateScreenLock(silent = false) {
+  state.isLocked = true;
+  state.pinBuffer = '';
+  localStorage.setItem(STORAGE_LOCK_ACTIVE, '1');
+  el.pinErrorMsg.textContent = '';
+  renderPinDots(false);
+  el.pinLockOverlay?.classList.add('is-open');
+  el.lockAppBtn?.classList.add('is-active');
+  syncLockScreenLyric();
+  requestWakeLock();
+
+  try {
+    window.history.pushState({ cikifyLock: true }, '', window.location.href);
+  } catch {}
+
+  if (!silent) showToast('Layar Cikify dikunci (PIN: 0000)');
+}
+
+function unlockScreenLock() {
+  state.isLocked = false;
+  state.pinBuffer = '';
+  localStorage.removeItem(STORAGE_LOCK_ACTIVE);
+  el.pinErrorMsg.textContent = '';
+  renderPinDots(false);
+  el.pinLockOverlay?.classList.remove('is-open');
+  el.lockAppBtn?.classList.remove('is-active');
+  releaseWakeLock();
+  showToast('Kunci layar dibuka');
+}
+
+function handlePinDigit(digit) {
+  if (!state.isLocked || state.pinBuffer.length >= 4) return;
+  el.pinErrorMsg.textContent = '';
+  state.pinBuffer += String(digit);
+  renderPinDots(false);
+
+  if (state.pinBuffer.length === 4) {
+    if (state.pinBuffer === LOCK_PIN) {
+      setTimeout(unlockScreenLock, 120);
+    } else {
+      renderPinDots(true);
+      el.pinDots?.classList.remove('is-shake');
+      void el.pinDots?.offsetWidth;
+      el.pinDots?.classList.add('is-shake');
+      el.pinErrorMsg.textContent = 'PIN salah — coba lagi';
+      setTimeout(() => {
+        state.pinBuffer = '';
+        renderPinDots(false);
+      }, 520);
+    }
   }
 }
 
@@ -4560,8 +4677,57 @@ function wireGlobalEvents() {
     }
   });
 
+  // Screen Lock (PIN 0000) Triggers, Keypad, Navigation Guard & Anti-Sleep Wake Lock
+  [el.lockAppBtn, el.fsLockBtn].forEach((b) => b?.addEventListener('click', () => activateScreenLock(false)));
+  document.querySelectorAll('[data-pin-digit]').forEach((btn) => {
+    btn.addEventListener('click', () => handlePinDigit(btn.getAttribute('data-pin-digit')));
+  });
+  el.pinClearBtn?.addEventListener('click', () => {
+    state.pinBuffer = '';
+    el.pinErrorMsg.textContent = '';
+    renderPinDots(false);
+  });
+  el.pinBackspaceBtn?.addEventListener('click', () => {
+    state.pinBuffer = state.pinBuffer.slice(0, -1);
+    el.pinErrorMsg.textContent = '';
+    renderPinDots(false);
+  });
+
+  // Prevent browser Back navigation & warn before closing tab while locked!
+  window.addEventListener('popstate', () => {
+    if (state.isLocked) {
+      try {
+        window.history.pushState({ cikifyLock: true }, '', window.location.href);
+      } catch {}
+      showToast('Masukkan PIN 0000 untuk membuka kunci & keluar');
+    }
+  });
+  window.addEventListener('beforeunload', (e) => {
+    if (state.isLocked) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (state.isLocked && document.visibilityState === 'visible') {
+      requestWakeLock();
+    }
+  });
+
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
+    // While locked, ONLY accept PIN digits & Backspace — block Esc/Space bypass!
+    if (state.isLocked) {
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        handlePinDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        state.pinBuffer = state.pinBuffer.slice(0, -1);
+        renderPinDots(false);
+      }
+      return;
+    }
     const tag = document.activeElement?.tagName;
     if (e.key === 'Escape') {
       if (state.fullscreenLyrics) closeFullLyricsOverlay();
@@ -4633,6 +4799,11 @@ async function boot() {
   startProgressTicker();
   initNetworkAndSync();
   refreshAudioOutputs(false);
+
+  // Restore lock immediately if page was refreshed while locked!
+  if (localStorage.getItem(STORAGE_LOCK_ACTIVE) === '1') {
+    activateScreenLock(true);
+  }
 }
 
 boot();

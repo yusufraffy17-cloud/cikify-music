@@ -2839,6 +2839,206 @@ img {
   font-weight: 600;
 }
 
+/* ================= PIN LOCK OVERLAY (PIN 0000 + ANTI-SLEEP) ================= */
+
+.pin-lock-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(18px + env(safe-area-inset-bottom, 0px));
+  background:
+    radial-gradient(ellipse 85% 55% at 50% 10%, oklch(22% 0.065 295 / 0.96), transparent 72%),
+    oklch(7.5% 0.014 295 / 0.98);
+  overflow-y: auto;
+}
+
+.pin-lock-overlay.is-open {
+  display: flex;
+  animation: sheetSlideUp 220ms var(--ease-out);
+}
+
+.pin-lock-card {
+  width: min(360px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  text-align: center;
+}
+
+.pin-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--color-violet-deep);
+  border: 1px solid var(--color-rule-gold);
+  color: var(--color-gold-bright);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.pin-lock-nowplaying {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: var(--radius-lg);
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule-2);
+}
+
+.pin-lock-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.pin-lock-track {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-lock-artist {
+  font-size: 0.76rem;
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-lock-lyric {
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--color-gold-bright);
+  min-height: 22px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pin-lock-heading {
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+
+.pin-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin: 2px 0;
+}
+
+.pin-dots.is-shake {
+  animation: pinShake 320ms var(--ease-out);
+}
+
+@keyframes pinShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-8px); }
+  45% { transform: translateX(8px); }
+  70% { transform: translateX(-5px); }
+}
+
+.pin-dot {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.8px solid var(--color-gold);
+  background: transparent;
+  transition: background-color 140ms var(--ease-out), transform 140ms var(--ease-out);
+}
+
+.pin-dot.is-filled {
+  background: var(--color-gold-bright);
+  transform: scale(1.12);
+}
+
+.pin-dot.is-error {
+  border-color: var(--color-error);
+  background: var(--color-error);
+}
+
+.pin-error-msg {
+  min-height: 18px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--color-error);
+}
+
+.pin-keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 66px);
+  gap: 12px 18px;
+  justify-content: center;
+}
+
+.pin-key {
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  background: var(--color-paper-2);
+  border: 1px solid var(--color-rule-2);
+  color: var(--color-ink);
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pin-key:hover {
+  background: var(--color-paper-3);
+  border-color: var(--color-rule);
+}
+
+.pin-key:active {
+  background: var(--color-violet-deep);
+  border-color: var(--color-gold);
+  color: var(--color-gold-bright);
+}
+
+.pin-key.is-fn {
+  font-family: var(--font-body);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-ink-2);
+  background: transparent;
+  border-color: transparent;
+}
+
+.pin-key.is-fn:hover {
+  background: var(--color-paper-2);
+  color: var(--color-ink);
+}
+
+.pin-ios-tip {
+  margin-top: 4px;
+  font-size: 0.73rem;
+  color: var(--color-muted);
+  line-height: 1.45;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-paper-2);
+}
+
 .primary-gold-btn {
   height: 38px;
   padding: 0 18px;

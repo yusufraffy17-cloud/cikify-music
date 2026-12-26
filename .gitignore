@@ -1,0 +1,8 @@
+node_modules/
+.DS_Store
+Thumbs.db
+*.log
+.env
+# File MP3/M4A besar lokal diabaikan dari git; gunakan GitHub Releases / Cloud URL untuk hosting online
+uploads/audio/*
+!uploads/audio/.gitkeep

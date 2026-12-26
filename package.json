@@ -1,0 +1,13 @@
+{
+  "name": "cikify",
+  "version": "1.0.0",
+  "description": "Cikify — Luxury obsidian, royal violet & champagne gold music web app with YouTube streaming, genre curation, and real-time iPhone/mobile device sync.",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "scrape": "node scripts/scrape-youtube.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

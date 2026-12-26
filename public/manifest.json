@@ -1,0 +1,23 @@
+{
+  "name": "Cikify — Royal Obsidian Music",
+  "short_name": "Cikify",
+  "description": "Web musik elegan bernuansa ungu, hitam, dan emas dengan katalog YouTube terkurasi dan sinkronisasi langsung ke iPhone.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0812",
+  "theme_color": "#0b0812",
+  "orientation": "portrait-primary",
+  "icons": [
+    {
+      "src": "/assets/cikify-logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/cikify-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

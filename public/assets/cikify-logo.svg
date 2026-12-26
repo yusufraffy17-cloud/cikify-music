@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <radialGradient id="ck-bg" cx="32%" cy="24%" r="85%">
+      <stop offset="0%" stop-color="#31175B"/>
+      <stop offset="55%" stop-color="#150D24"/>
+      <stop offset="100%" stop-color="#09060F"/>
+    </radialGradient>
+    <linearGradient id="ck-gold" x1="18" y1="16" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7DF99"/>
+      <stop offset="45%" stop-color="#E2B75B"/>
+      <stop offset="100%" stop-color="#9E7324"/>
+    </linearGradient>
+    <linearGradient id="ck-violet" x1="20" y1="90" x2="112" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#A78BFA"/>
+      <stop offset="100%" stop-color="#6D28D9"/>
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#ck-bg)" stroke="url(#ck-gold)" stroke-opacity="0.45" stroke-width="2.5"/>
+  <!-- Outer harmonic vinyl arc (C monogram) -->
+  <path d="M90.5 39.5A36 36 0 1 0 90.5 88.5" stroke="url(#ck-gold)" stroke-width="11.5" stroke-linecap="round"/>
+  <!-- Inner royal amethyst echo arc -->
+  <path d="M79 49A22 22 0 1 0 79 79" stroke="url(#ck-violet)" stroke-width="5.5" stroke-linecap="round"/>
+  <!-- Acoustic gold equalizer pulse inside C opening -->
+  <rect x="74" y="57" width="6" height="14" rx="3" fill="url(#ck-gold)"/>
+  <rect x="85" y="50" width="6" height="28" rx="3" fill="url(#ck-gold)"/>
+  <rect x="96" y="56" width="6" height="16" rx="3" fill="url(#ck-gold)"/>
+</svg>

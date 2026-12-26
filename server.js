@@ -1065,7 +1065,7 @@ async function serveStatic(urlPath, res) {
   }
 }
 
-const server = http.createServer(async (req, res) => {
+export async function handleRequest(req, res) {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
 
   if (req.method === 'OPTIONS') {
@@ -1158,6 +1158,7 @@ const server = http.createServer(async (req, res) => {
       sendJson(res, 200, {
         port: PORT,
         isCloud: true,
+        supportsSync: !process.env.VERCEL,
         primaryIp: reqHostName,
         lanUrl: cleanCloud,
         sslipUrl: cleanCloud,
@@ -1174,6 +1175,7 @@ const server = http.createServer(async (req, res) => {
     sendJson(res, 200, {
       port: PORT,
       isCloud: false,
+      supportsSync: !process.env.VERCEL,
       primaryIp: net.primaryIp,
       lanUrl: net.lanUrl,
       sslipUrl: net.sslipUrl,
@@ -1228,6 +1230,11 @@ const server = http.createServer(async (req, res) => {
 
   // API: Real-time SSE Device Sync Stream (Cikify Connect)
   if (url.pathname === '/api/sync/stream' && req.method === 'GET') {
+    if (process.env.VERCEL) {
+      res.writeHead(204, { 'Access-Control-Allow-Origin': '*' });
+      res.end();
+      return;
+    }
     const deviceId = url.searchParams.get('deviceId') || `dev_${Math.random().toString(36).slice(2, 10)}`;
     const deviceName = url.searchParams.get('deviceName') || 'Web Browser';
     const deviceType = url.searchParams.get('deviceType') || 'desktop';
@@ -1403,16 +1410,19 @@ const server = http.createServer(async (req, res) => {
 
   // Static files
   await serveStatic(url.pathname, res);
-});
+}
 
-server.listen(PORT, '0.0.0.0', async () => {
-  const net = await resolvePreferredLanInfo();
-  console.log(`\n✦ Cikify Music Server aktif!`);
-  console.log(`  Local        : http://localhost:${PORT}`);
-  if (net.primaryIp !== 'localhost') {
-    console.log(`  iPhone (YT OK): ${net.lanUrl}`);
-    console.log(`  iPhone (mDNS) : ${net.mdnsUrl}`);
-    console.log(`  LAN IP (auto-redirect): ${net.rawIpUrl}`);
-  }
-  console.log('');
-});
+if (!process.env.VERCEL) {
+  const server = http.createServer(handleRequest);
+  server.listen(PORT, '0.0.0.0', async () => {
+    const net = await resolvePreferredLanInfo();
+    console.log(`\n✦ Cikify Music Server aktif!`);
+    console.log(`  Local        : http://localhost:${PORT}`);
+    if (net.primaryIp !== 'localhost') {
+      console.log(`  iPhone (YT OK): ${net.lanUrl}`);
+      console.log(`  iPhone (mDNS) : ${net.mdnsUrl}`);
+      console.log(`  LAN IP (auto-redirect): ${net.rawIpUrl}`);
+    }
+    console.log('');
+  });
+}

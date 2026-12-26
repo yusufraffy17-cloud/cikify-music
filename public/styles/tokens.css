@@ -1,0 +1,76 @@
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 */
+/* Hallmark · route: custom (bespoke) · structure: Quiet obsidian-velvet streaming console with genre-led Home showcase, viral chart, synced lyrics stage, and multi-device dock · idea: "Restrained nocturnal obsidian and velvet-plum tonal depth with antique champagne gold strictly reserved for interactive focal points"
+ * theme: custom · vibe: "quiet luxury obsidian, velvet plum, antique gold — anti-AI editorial streaming"
+ * paper: oklch(8.5% 0.014 295) · accent: oklch(77.5% 0.098 80) · secondary: oklch(44% 0.115 295)
+ * display: Cabinet Grotesk · body: Switzer · mono: Geist Mono
+ * axes: dark / geometric-sans / warm-gold · studied: yes · gates: all-pass
+ */
+
+:root {
+  /* Quiet Obsidian & Subtle Velvet-Plum Tonal Ladder (low chroma, zero neon purple, zero pure #000) */
+  --color-paper: oklch(8.5% 0.014 295);
+  --color-paper-2: oklch(12.2% 0.018 295);
+  --color-paper-3: oklch(16.2% 0.022 295);
+  --color-paper-4: oklch(20.8% 0.026 295);
+  --color-paper-hover: oklch(18.5% 0.024 295);
+
+  /* Ink Hierarchy (warm alabaster & quiet plum-tinted secondary ink) */
+  --color-ink: oklch(95.2% 0.008 82);
+  --color-ink-2: oklch(74.5% 0.014 295);
+  --color-muted: oklch(57.5% 0.014 295);
+
+  /* Antique Burnished Champagne Gold (surgical < 5% focal accent) */
+  --color-gold: oklch(77.5% 0.098 80);
+  --color-gold-bright: oklch(84.0% 0.100 82);
+  --color-gold-deep: oklch(60.0% 0.092 78);
+  --color-gold-soft: oklch(20.0% 0.032 80);
+  --color-gold-ink: oklch(11.0% 0.018 295);
+
+  /* Deep Velvet Amethyst (atmospheric secondary — restrained, never cartoon purple) */
+  --color-violet: oklch(48.0% 0.130 295);
+  --color-violet-bright: oklch(64.0% 0.125 295);
+  --color-violet-deep: oklch(21.5% 0.056 295);
+  --color-violet-tint: oklch(15.5% 0.034 295);
+
+  /* Semantic Status */
+  --color-success: oklch(74.0% 0.120 155);
+  --color-error: oklch(66.0% 0.155 22);
+  --color-focus: oklch(82.0% 0.120 82);
+
+  /* Hairline Tinted Rules */
+  --color-rule: oklch(23.0% 0.018 295 / 0.65);
+  --color-rule-2: oklch(19.0% 0.015 295 / 0.55);
+  --color-rule-gold: oklch(77.5% 0.098 80 / 0.24);
+
+  /* Foundry Typography (2+1 rule: Cabinet Grotesk Display + Switzer UI + Geist Mono tabular) */
+  --font-display: 'Cabinet Grotesk', 'Switzer', sans-serif;
+  --font-body: 'Switzer', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, monospace;
+
+  /* Tighter, Authentic Radii (not puffy AI bubbles) */
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-pill: 9999px;
+
+  /* Elevation */
+  --shadow-art: 0 8px 24px oklch(3% 0.012 295 / 0.52);
+  --shadow-modal: 0 24px 64px oklch(2% 0.015 295 / 0.82);
+  --shadow-gold: 0 6px 20px oklch(72% 0.10 80 / 0.26);
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-fast: 140ms;
+  --dur-med: 240ms;
+  --dur-slow: 360ms;
+
+  /* Shell Dimensions */
+  --topbar-h: 58px;
+  --player-h: 80px;
+  --devicebar-h: 26px;
+  --sidebar-w: 276px;
+  --sidebar-collapsed-w: 74px;
+  --rightbar-w: 316px;
+  --mobile-nav-h: 62px;
+}

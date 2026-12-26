@@ -58,11 +58,23 @@ async function scrapeYouTubeQuery(query, attempt = 1) {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, 'public');
+const CWD_PUBLIC_DIR = path.join(process.cwd(), 'public');
 const CATALOG_PATH = path.join(__dirname, 'data', 'catalog.json');
 const AUDIO_LIB_PATH = path.join(__dirname, 'data', 'audio-library.json');
 const PUBLIC_AUDIO_LIB_PATH = path.join(__dirname, 'public', 'data', 'audio-library.json');
 const AUDIO_UPLOAD_DIR = path.join(__dirname, 'uploads', 'audio');
 const PORT = parseInt(process.env.PORT || '3000', 10);
+
+async function readFirstExisting(paths) {
+  for (const p of paths) {
+    try {
+      return await fs.readFile(p);
+    } catch {
+      // try next candidate
+    }
+  }
+  return null;
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -883,9 +895,15 @@ async function handleLyricsLookup(artist, title, targetDurationSec, res) {
 }
 
 async function readAudioLibrary() {
+  const buf = await readFirstExisting([
+    AUDIO_LIB_PATH,
+    PUBLIC_AUDIO_LIB_PATH,
+    path.join(process.cwd(), 'data', 'audio-library.json'),
+    path.join(CWD_PUBLIC_DIR, 'data', 'audio-library.json'),
+  ]);
+  if (!buf) return [];
   try {
-    const raw = await fs.readFile(AUDIO_LIB_PATH, 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(buf.toString('utf8'));
     return Array.isArray(parsed.tracks) ? parsed.tracks : [];
   } catch {
     return [];
@@ -1073,44 +1091,53 @@ async function handleAudioRangeStream(fileNameParam, req, res) {
 
 async function serveStatic(urlPath, res) {
   const safePath = path.normalize(urlPath === '/' ? '/index.html' : urlPath).replace(/^(\.\.[/\\])+/, '');
-  let filePath = path.join(PUBLIC_DIR, safePath);
+  const roots = [PUBLIC_DIR, CWD_PUBLIC_DIR];
 
-  try {
-    const stat = await fs.stat(filePath);
-    if (stat.isDirectory()) {
-      filePath = path.join(filePath, 'index.html');
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    const content = await fs.readFile(filePath);
-    res.writeHead(200, {
-      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-      'Cache-Control': ['.html', '.css', '.js', '.json'].includes(ext) ? 'no-cache' : 'public, max-age=3600',
-      ...(ext === '.html' ? { 'Referrer-Policy': 'origin' } : {}),
-    });
-    res.end(content);
-  } catch {
-    // SPA fallback to index.html for unknown non-file routes
-    if (!path.extname(urlPath)) {
-      try {
-        const indexHtml = await fs.readFile(path.join(PUBLIC_DIR, 'index.html'));
-        res.writeHead(200, {
-          'Content-Type': 'text/html; charset=utf-8',
-          'Cache-Control': 'no-cache',
-          'Referrer-Policy': 'origin',
-        });
-        res.end(indexHtml);
-        return;
-      } catch {
-        // ignore
+  for (const root of roots) {
+    let filePath = path.join(root, safePath);
+    try {
+      const stat = await fs.stat(filePath);
+      if (stat.isDirectory()) {
+        filePath = path.join(filePath, 'index.html');
       }
+      const ext = path.extname(filePath).toLowerCase();
+      const content = await fs.readFile(filePath);
+      res.writeHead(200, {
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Cache-Control': ['.html', '.css', '.js', '.json'].includes(ext) ? 'no-cache' : 'public, max-age=3600',
+        ...(ext === '.html' ? { 'Referrer-Policy': 'origin' } : {}),
+      });
+      res.end(content);
+      return;
+    } catch {
+      // try next root
     }
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
-    res.end('Not found');
   }
+
+  // SPA fallback to index.html for unknown non-file routes
+  if (!path.extname(urlPath)) {
+    const indexHtml = await readFirstExisting([
+      path.join(PUBLIC_DIR, 'index.html'),
+      path.join(CWD_PUBLIC_DIR, 'index.html'),
+    ]);
+    if (indexHtml) {
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'Referrer-Policy': 'origin',
+      });
+      res.end(indexHtml);
+      return;
+    }
+  }
+
+  res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+  res.end('Not found');
 }
 
 export async function handleRequest(req, res) {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  try {
+    const url = new URL(req.url || '/', `http://${req.headers?.host || 'localhost'}`);
 
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
@@ -1155,20 +1182,20 @@ export async function handleRequest(req, res) {
 
   // API: Catalog
   if (url.pathname === '/api/catalog' && req.method === 'GET') {
-    try {
-      let raw;
-      try {
-        raw = await fs.readFile(CATALOG_PATH, 'utf8');
-      } catch {
-        raw = await fs.readFile(path.join(PUBLIC_DIR, 'data', 'catalog.json'), 'utf8');
-      }
+    const raw = await readFirstExisting([
+      CATALOG_PATH,
+      path.join(PUBLIC_DIR, 'data', 'catalog.json'),
+      path.join(process.cwd(), 'data', 'catalog.json'),
+      path.join(CWD_PUBLIC_DIR, 'data', 'catalog.json'),
+    ]);
+    if (raw) {
       res.writeHead(200, {
         'Content-Type': 'application/json; charset=utf-8',
         'Cache-Control': 'no-cache',
       });
       res.end(raw);
-    } catch (err) {
-      sendJson(res, 500, { error: 'Katalog belum tersedia. Jalankan npm run scrape.', detail: err.message });
+    } else {
+      sendJson(res, 500, { error: 'Katalog belum tersedia.' });
     }
     return;
   }
@@ -1459,7 +1486,14 @@ export async function handleRequest(req, res) {
 
   // Static files
   await serveStatic(url.pathname, res);
+  } catch (err) {
+    if (!res.headersSent) {
+      sendJson(res, 500, { error: 'Internal server error', detail: err?.message || String(err) });
+    }
+  }
 }
+
+export default handleRequest;
 
 if (!process.env.VERCEL) {
   const server = http.createServer(handleRequest);

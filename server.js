@@ -1035,6 +1035,201 @@ async function handleAudioUpload(req, res) {
   }
 }
 
+async function handleGithubAssetUpload(req, res) {
+  const MAX_BYTES = 35 * 1024 * 1024;
+  try {
+    const token = String(req.headers['x-github-token'] || '').trim();
+    const repo = String(req.headers['x-github-repo'] || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    const tag = String(req.headers['x-github-tag'] || 'audio-v1').trim().replace(/[^a-zA-Z0-9._-]/g, '') || 'audio-v1';
+
+    if (!token) return sendJson(res, 400, { error: 'GitHub Personal Access Token wajib diisi.' });
+    if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) return sendJson(res, 400, { error: 'Format repository harus username/nama-repo.' });
+
+    const rawFileName = decodeURIComponent(String(req.headers['x-file-name'] || 'track.mp3'));
+    const ext = path.extname(rawFileName).toLowerCase();
+    const allowedExts = ['.mp3', '.m4a', '.aac', '.ogg', '.wav', '.mp4', '.flac'];
+    if (!allowedExts.includes(ext)) {
+      return sendJson(res, 400, { error: 'Format tidak didukung. Gunakan MP3, M4A, AAC, OGG, WAV, atau FLAC.' });
+    }
+
+    const chunks = [];
+    let total = 0;
+    for await (const chunk of req) {
+      total += chunk.length;
+      if (total > MAX_BYTES) return sendJson(res, 413, { error: 'Ukuran file melebihi batas 35 MB.' });
+      chunks.push(chunk);
+    }
+    if (!total) return sendJson(res, 400, { error: 'File audio kosong.' });
+    const fileBuffer = Buffer.concat(chunks);
+
+    const title = decodeURIComponent(String(req.headers['x-track-title'] || '')).trim() || path.basename(rawFileName, ext);
+    const artist = decodeURIComponent(String(req.headers['x-track-artist'] || '')).trim() || 'Koleksi Pribadi';
+    const genre = decodeURIComponent(String(req.headers['x-track-genre'] || '')).trim() || 'Pop Indonesia';
+    const thumb = decodeURIComponent(String(req.headers['x-track-thumb'] || '')).trim() || '/assets/cikify-logo.png';
+
+    const safeAssetBase = `${artist} - ${title}`
+      .replace(/[<>:"/\\|?*\u0000-\u001F]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 90) || path.basename(rawFileName, ext);
+    const assetName = `${safeAssetBase}${ext}`;
+
+    const ghHeaders = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CikifyMusicUploader/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+
+    // 1. Find or create Release for tag
+    let release = null;
+    const tagRes = await fetch(`https://api.github.com/repos/${repo}/releases/tags/${encodeURIComponent(tag)}`, {
+      headers: ghHeaders,
+    });
+    if (tagRes.ok) {
+      release = await tagRes.json();
+    } else if (tagRes.status === 404) {
+      const createRes = await fetch(`https://api.github.com/repos/${repo}/releases`, {
+        method: 'POST',
+        headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tag_name: tag,
+          name: `Cikify Audio (${tag})`,
+          body: 'Koleksi audio Background iPhone & Dynamic Island yang diunggah dari Cikify.',
+          draft: false,
+          prerelease: false,
+        }),
+      });
+      if (!createRes.ok) {
+        const errTxt = await createRes.text();
+        return sendJson(res, createRes.status, { error: `Gagal membuat Release GitHub: ${errTxt.slice(0, 160)}` });
+      }
+      release = await createRes.json();
+    } else {
+      const errTxt = await tagRes.text();
+      return sendJson(res, tagRes.status, { error: `Akses GitHub ditolak (cek Token & izin Contents): ${errTxt.slice(0, 140)}` });
+    }
+
+    // 2. Replace existing asset with identical name if present
+    const existingAsset = (release.assets || []).find(
+      (a) => String(a.name || '').toLowerCase() === assetName.toLowerCase()
+    );
+    if (existingAsset?.id) {
+      await fetch(`https://api.github.com/repos/${repo}/releases/assets/${existingAsset.id}`, {
+        method: 'DELETE',
+        headers: ghHeaders,
+      }).catch(() => {});
+    }
+
+    // 3. Upload binary asset to uploads.github.com
+    const uploadBase = String(release.upload_url || `https://uploads.github.com/repos/${repo}/releases/${release.id}/assets`).replace(/\{[^}]*\}$/, '');
+    const uploadRes = await fetch(`${uploadBase}?name=${encodeURIComponent(assetName)}`, {
+      method: 'POST',
+      headers: {
+        ...ghHeaders,
+        'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+        'Content-Length': String(fileBuffer.length),
+      },
+      body: fileBuffer,
+    });
+
+    if (!uploadRes.ok) {
+      const errTxt = await uploadRes.text();
+      return sendJson(res, uploadRes.status, { error: `Gagal mengunggah file ke GitHub: ${errTxt.slice(0, 160)}` });
+    }
+
+    const uploaded = await uploadRes.json();
+    const track = {
+      id: `audio_gh_${uploaded.id || Date.now()}`,
+      streamType: 'audio',
+      audioUrl: uploaded.browser_download_url,
+      fileSizeBytes: total,
+      title,
+      artist,
+      primaryArtist: artist.split(/,|ft\.|feat\.|&/i)[0].trim(),
+      originalArtist: artist.split(/,|ft\.|feat\.|&/i)[0].trim(),
+      genre,
+      subGenre: 'Background iOS · GitHub',
+      duration: '',
+      durationSec: 0,
+      views: 0,
+      viewsText: `${(total / (1024 * 1024)).toFixed(1)} MB · GitHub`,
+      channel: 'GitHub Releases',
+      isOriginal: true,
+      versionType: 'original',
+      thumbnail: thumb,
+      youtubeUrl: uploaded.browser_download_url,
+      addedAt: new Date().toISOString(),
+    };
+
+    // Also persist locally when running on laptop server
+    if (!process.env.VERCEL) {
+      try {
+        const tracks = await readAudioLibrary();
+        const filtered = tracks.filter((t) => t.audioUrl !== track.audioUrl);
+        filtered.unshift(track);
+        await saveAudioLibrary(filtered);
+      } catch {
+        // ignore if read-only
+      }
+    }
+
+    return sendJson(res, 201, { ok: true, track, releaseUrl: release.html_url });
+  } catch (err) {
+    return sendJson(res, 500, { error: 'Gagal upload ke GitHub Releases', detail: err.message });
+  }
+}
+
+async function handleGithubLibraryCommit(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    const token = String(body.token || req.headers['x-github-token'] || '').trim();
+    const repo = String(body.repo || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\/+$/, '');
+    const tracks = Array.isArray(body.tracks) ? body.tracks : [];
+    if (!token || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+      return sendJson(res, 400, { error: 'Token & repo GitHub wajib diisi.' });
+    }
+
+    const ghHeaders = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CikifyMusicUploader/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+
+    const payloadJson = JSON.stringify({ updatedAt: new Date().toISOString(), tracks }, null, 2);
+    const contentB64 = Buffer.from(payloadJson, 'utf8').toString('base64');
+
+    // Update public/data/audio-library.json in repo so Vercel auto-deploys & iPhone sees tracks instantly!
+    const filePath = 'public/data/audio-library.json';
+    let sha = undefined;
+    const getRes = await fetch(`https://api.github.com/repos/${repo}/contents/${filePath}`, { headers: ghHeaders });
+    if (getRes.ok) {
+      const meta = await getRes.json();
+      sha = meta.sha;
+    }
+
+    const putRes = await fetch(`https://api.github.com/repos/${repo}/contents/${filePath}`, {
+      method: 'PUT',
+      headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: `Update Background iPhone library (${tracks.length} tracks)`,
+        content: contentB64,
+        ...(sha ? { sha } : {}),
+      }),
+    });
+
+    if (!putRes.ok) {
+      const errTxt = await putRes.text();
+      return sendJson(res, putRes.status, { error: `Gagal sinkron audio-library.json: ${errTxt.slice(0, 150)}` });
+    }
+
+    return sendJson(res, 200, { ok: true, count: tracks.length });
+  } catch (err) {
+    return sendJson(res, 500, { error: 'Gagal menyimpan daftar ke GitHub', detail: err.message });
+  }
+}
+
 async function handleAudioRangeStream(fileNameParam, req, res) {
   const safeName = path.basename(decodeURIComponent(fileNameParam || ''));
   if (!safeName || safeName.includes('..')) {
@@ -1143,9 +1338,22 @@ export async function handleRequest(req, res) {
     res.writeHead(204, {
       'Access-Control-Allow-Origin': '*',
       'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type, X-File-Name, X-Track-Title, X-Track-Artist, X-Track-Genre',
+      'Access-Control-Allow-Headers':
+        'Content-Type, X-File-Name, X-Track-Title, X-Track-Artist, X-Track-Genre, X-Track-Thumb, X-GitHub-Token, X-GitHub-Repo, X-GitHub-Tag',
     });
     res.end();
+    return;
+  }
+
+  // API: Upload user's local MP3/M4A directly to their GitHub Release (CORS-safe server relay; token never logged/stored)
+  if (url.pathname === '/api/github/upload-asset' && req.method === 'POST') {
+    await handleGithubAssetUpload(req, res);
+    return;
+  }
+
+  // API: Commit updated public/data/audio-library.json directly into user's GitHub repo so Vercel/iPhone auto-updates
+  if (url.pathname === '/api/github/sync-library' && req.method === 'POST') {
+    await handleGithubLibraryCommit(req, res);
     return;
   }
 

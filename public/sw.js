@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cikify-shell-v20';
+const CACHE_NAME = 'cikify-shell-v21';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

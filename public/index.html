@@ -21,8 +21,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="/styles/tokens.css?v=20" />
-  <link rel="stylesheet" href="/styles/app.css?v=20" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=21" />
+  <link rel="stylesheet" href="/styles/app.css?v=21" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -628,13 +628,84 @@
       </div>
 
       <div style="display:flex; gap:6px; flex-wrap:wrap;" role="tablist">
-        <button class="chip-btn is-active" data-upload-tab="bulk" type="button">Impor Banyak / GitHub</button>
+        <button class="chip-btn is-active" data-upload-tab="github" type="button">Upload ke GitHub</button>
+        <button class="chip-btn" data-upload-tab="bulk" type="button">Sinkron / Tempel Link</button>
         <button class="chip-btn" data-upload-tab="url" type="button">1 Link Cloud</button>
         <button class="chip-btn" data-upload-tab="file" type="button">Upload Lokal</button>
       </div>
 
-      <!-- TAB 1 (DEFAULT): 1-TAP GITHUB RELEASES SYNC + BULK PASTE MULTIPLE LINKS -->
-      <div id="uploadAudioBulkPanel" style="display:flex; flex-direction:column; gap:14px;">
+      <!-- TAB 0 (DEFAULT): PICK FROM FAVORIT / PLAYLIST / SEARCH -> AUTO-UPLOAD TO GITHUB RELEASES -->
+      <div id="uploadGithubPanel" style="display:flex; flex-direction:column; gap:13px;">
+        <div class="gh-step-box">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <span style="font-family:var(--font-display); font-size:0.88rem; font-weight:700; color:var(--color-ink);">1. Pilih Lagu (Favorit, Playlist, atau Pencarian)</span>
+            <span class="mono" style="font-size:0.74rem; color:var(--color-gold);" id="ghSelectedCountBadge">0 dipilih</span>
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <button class="chip-btn is-active" data-gh-src="liked" type="button">Favorit (Liked)</button>
+            <button class="chip-btn" data-gh-src="playlist" type="button">Playlist</button>
+            <button class="chip-btn" data-gh-src="search" type="button">Cari Semua Lagu</button>
+          </div>
+
+          <select class="text-input" id="ghPlaylistSelect" hidden style="margin-bottom:8px;" aria-label="Pilih playlist sumber"></select>
+
+          <input
+            class="text-input"
+            id="ghTrackSearchInput"
+            type="search"
+            placeholder="Cari judul lagu atau artis dari 1.032+ katalog..."
+            autocomplete="off"
+            hidden
+            style="margin-bottom:8px;"
+            aria-label="Cari lagu untuk diupload ke GitHub"
+          />
+
+          <div class="gh-pick-list" id="ghTrackPickList"></div>
+        </div>
+
+        <div class="gh-step-box">
+          <div style="font-family:var(--font-display); font-size:0.88rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">2. Pasangkan File Audio (.mp3 / .m4a) Milikmu</div>
+          <div style="font-size:0.77rem; color:var(--color-muted); margin-bottom:8px; line-height:1.45;">
+            Pilih 1 atau banyak file audio sekaligus — Cikify otomatis memasangkannya dengan lagu pilihan di atas (termasuk judul, artis, &amp; cover album asli untuk Dynamic Island).
+          </div>
+          <input class="text-input" id="ghAudioFilesInput" type="file" multiple accept=".mp3,.m4a,.aac,.ogg,.wav,.flac,audio/*" style="padding-top:8px;" />
+          <div class="gh-pair-list" id="ghPairedList" hidden></div>
+        </div>
+
+        <form id="ghAutoUploadForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:grid; grid-template-columns: minmax(0, 1fr) 115px; gap:8px;">
+            <div class="form-field">
+              <label class="form-label" for="ghUploadRepoInput">Repo GitHub</label>
+              <input class="text-input" id="ghUploadRepoInput" type="text" value="yusufraffy17-cloud/cikify-music" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="ghUploadTagInput">Tag Release</label>
+              <input class="text-input" id="ghUploadTagInput" type="text" value="audio-v1" required />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <label class="form-label" for="ghUploadTokenInput">GitHub Token (izin Contents: Read &amp; Write)</label>
+              <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:var(--color-gold); text-decoration:underline; text-underline-offset:2px;">Buat Token Gratis</a>
+            </div>
+            <input class="text-input" id="ghUploadTokenInput" type="password" placeholder="github_pat_... atau ghp_..." autocomplete="off" required />
+          </div>
+
+          <label class="sync-toggle-row" style="padding:8px 10px;">
+            <input type="checkbox" id="ghRememberTokenCheck" checked />
+            <span>Simpan token aman di browser perangkat ini &amp; otomatis update <code>audio-library.json</code> di GitHub agar langsung muncul di iPhone</span>
+          </label>
+
+          <div id="ghUploadProgressBox" class="gh-upload-status" hidden></div>
+
+          <button type="submit" class="primary-gold-btn" id="ghUploadSubmitBtn">Upload Otomatis ke GitHub Releases</button>
+        </form>
+      </div>
+
+      <!-- TAB 1: 1-TAP GITHUB RELEASES SYNC + BULK PASTE MULTIPLE LINKS -->
+      <div id="uploadAudioBulkPanel" style="display:flex; flex-direction:column; gap:14px;" hidden>
         <div class="bulk-gh-box">
           <div style="font-family:var(--font-display); font-size:0.9rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">1-Klik Muat Otomatis dari GitHub Releases</div>
           <div style="font-size:0.78rem; color:var(--color-ink-2); margin-bottom:10px; line-height:1.45;">
@@ -738,6 +809,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script type="module" src="/js/app.js?v=20"></script>
+  <script type="module" src="/js/app.js?v=21"></script>
 </body>
 </html>

@@ -10,6 +10,7 @@ const STORAGE_PLAYLISTS = 'cikify_custom_playlists_v1';
 const STORAGE_DEVICE_ID = 'cikify_device_id_v1';
 const STORAGE_LYRIC_OFFSETS = 'cikify_lyric_offsets_v1';
 const STORAGE_CLOUD_AUDIO = 'cikify_cloud_audio_v1';
+const STORAGE_GH_TOKEN = 'cikify_gh_token_v1';
 
 // ================= STATE =================
 
@@ -92,6 +93,11 @@ const state = {
   lastEndedAt: 0,
   lastSyncRevision: 0,
 
+  // GitHub Upload Picker State (Favorites / Playlist / Search -> Auto-Upload to GitHub Releases)
+  ghPickSource: 'liked', // liked | playlist | search
+  ghSelectedTrackIds: [],
+  ghSelectedFiles: [],
+
   // Cross-Device Sync (Cikify Connect — iPhone <-> Laptop live follow!)
   deviceId: getOrCreateDeviceId(),
   deviceInfo: detectDeviceInfo(),
@@ -146,6 +152,20 @@ const el = {
   ytHost: document.getElementById('ytHost'),
   nativeAudio: document.getElementById('nativeAudio'),
   uploadAudioModal: document.getElementById('uploadAudioModal'),
+  uploadGithubPanel: document.getElementById('uploadGithubPanel'),
+  ghSelectedCountBadge: document.getElementById('ghSelectedCountBadge'),
+  ghPlaylistSelect: document.getElementById('ghPlaylistSelect'),
+  ghTrackSearchInput: document.getElementById('ghTrackSearchInput'),
+  ghTrackPickList: document.getElementById('ghTrackPickList'),
+  ghAudioFilesInput: document.getElementById('ghAudioFilesInput'),
+  ghPairedList: document.getElementById('ghPairedList'),
+  ghAutoUploadForm: document.getElementById('ghAutoUploadForm'),
+  ghUploadRepoInput: document.getElementById('ghUploadRepoInput'),
+  ghUploadTagInput: document.getElementById('ghUploadTagInput'),
+  ghUploadTokenInput: document.getElementById('ghUploadTokenInput'),
+  ghRememberTokenCheck: document.getElementById('ghRememberTokenCheck'),
+  ghUploadProgressBox: document.getElementById('ghUploadProgressBox'),
+  ghUploadSubmitBtn: document.getElementById('ghUploadSubmitBtn'),
   uploadAudioBulkPanel: document.getElementById('uploadAudioBulkPanel'),
   uploadAudioBulkForm: document.getElementById('uploadAudioBulkForm'),
   bulkCloudUrls: document.getElementById('bulkCloudUrls'),
@@ -2614,6 +2634,241 @@ function deleteBackgroundAudioTrack(trackId) {
   showToast('Lagu dihapus dari Background iPhone');
 }
 
+function buildGithubUploadPairs() {
+  const files = Array.from(state.ghSelectedFiles || []);
+  const selectedTracks = state.ghSelectedTrackIds.map((id) => state.trackById.get(id)).filter(Boolean);
+  const usedTrackIds = new Set();
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  // Pass 1: Smart filename matching to user's selected Favorites/Playlist/Search songs
+  const pairs = files.map((file) => {
+    const baseName = file.name.replace(/\.[^.]+$/, '');
+    const nFile = norm(baseName);
+    let matched = selectedTracks.find((t) => {
+      if (usedTrackIds.has(t.id)) return false;
+      const nt = norm(t.title);
+      return nt.length >= 3 && (nFile.includes(nt) || nt.includes(nFile));
+    });
+    if (matched) usedTrackIds.add(matched.id);
+    return { file, track: matched || null };
+  });
+
+  // Pass 2: Pair remaining selected songs in order; fallback to auto-parsed filename metadata + catalog cover
+  const remainingTracks = selectedTracks.filter((t) => !usedTrackIds.has(t.id));
+  let rIdx = 0;
+  for (const p of pairs) {
+    if (!p.track && rIdx < remainingTracks.length) {
+      p.track = remainingTracks[rIdx++];
+    } else if (!p.track) {
+      const fakeUrl = `https://local.file/${encodeURIComponent(p.file.name)}`;
+      p.track = parseMetaFromAudioUrl(fakeUrl);
+    }
+  }
+  return pairs;
+}
+
+function renderGithubPairedFiles() {
+  if (!el.ghPairedList) return;
+  const pairs = buildGithubUploadPairs();
+  if (!pairs.length) {
+    el.ghPairedList.hidden = true;
+    el.ghPairedList.innerHTML = '';
+    return;
+  }
+  el.ghPairedList.hidden = false;
+  el.ghPairedList.innerHTML = pairs
+    .map(
+      (p) => `
+      <div class="gh-pair-item">
+        <div style="display:flex; align-items:center; gap:8px; min-width:0; flex:1;">
+          <img src="${escapeHtml(p.track.thumbnail || '/assets/cikify-logo.png')}" alt="" style="width:28px; height:28px; border-radius:4px; object-fit:cover; flex-shrink:0;" />
+          <div style="min-width:0;">
+            <div style="font-weight:700; color:var(--color-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(p.track.artist)} — ${escapeHtml(p.track.title)}</div>
+            <div style="font-size:0.71rem; color:var(--color-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">File: ${escapeHtml(p.file.name)} (${(p.file.size / (1024 * 1024)).toFixed(1)} MB)</div>
+          </div>
+        </div>
+        <span class="ver-pill is-original">Siap</span>
+      </div>`
+    )
+    .join('');
+}
+
+function renderGithubSongPicker() {
+  if (!el.ghTrackPickList) return;
+  if (el.ghSelectedCountBadge) {
+    el.ghSelectedCountBadge.textContent = `${state.ghSelectedTrackIds.length} dipilih`;
+  }
+
+  // Populate playlist dropdown when Playlist tab is active
+  if (el.ghPlaylistSelect) {
+    el.ghPlaylistSelect.hidden = state.ghPickSource !== 'playlist';
+    if (state.ghPickSource === 'playlist' && !el.ghPlaylistSelect.options.length) {
+      el.ghPlaylistSelect.innerHTML = getAllPlaylists()
+        .map((pl) => `<option value="${escapeHtml(pl.id)}">${escapeHtml(pl.name)} (${pl.trackIds.length} lagu)</option>`)
+        .join('');
+    }
+  }
+  if (el.ghTrackSearchInput) {
+    el.ghTrackSearchInput.hidden = state.ghPickSource !== 'search';
+  }
+
+  let list = [];
+  if (state.ghPickSource === 'liked') {
+    list = resolveTracksByIds(Array.from(state.likedIds));
+  } else if (state.ghPickSource === 'playlist') {
+    const plId = el.ghPlaylistSelect?.value || getAllPlaylists()[0]?.id;
+    const pl = getAllPlaylists().find((p) => p.id === plId);
+    list = resolveTracksByIds(pl?.trackIds || []);
+  } else {
+    const q = String(el.ghTrackSearchInput?.value || '').trim().toLowerCase();
+    const pool = state.catalog?.tracks || [];
+    if (!q) {
+      list = pool.slice(0, 20);
+    } else {
+      const words = q.split(/\s+/).filter(Boolean);
+      list = pool
+        .filter((t) => words.every((w) => `${t.title} ${t.artist} ${t.genre}`.toLowerCase().includes(w)))
+        .slice(0, 24);
+    }
+  }
+
+  if (!list.length) {
+    el.ghTrackPickList.innerHTML = `<div style="padding:12px 6px; font-size:0.8rem; color:var(--color-muted); text-align:center;">${
+      state.ghPickSource === 'liked'
+        ? 'Belum ada lagu di Favorit (Liked Songs). Klik ikon hati pada lagu favoritmu, atau pindah ke tab Playlist / Cari Semua Lagu.'
+        : 'Tidak ada lagu yang cocok.'
+    }</div>`;
+    renderGithubPairedFiles();
+    return;
+  }
+
+  const selSet = new Set(state.ghSelectedTrackIds);
+  el.ghTrackPickList.innerHTML = list
+    .map((t) => {
+      const checked = selSet.has(t.id);
+      return `
+        <button class="gh-pick-row ${checked ? 'is-selected' : ''}" data-gh-pick-id="${escapeHtml(t.id)}" type="button">
+          <div class="device-row-left" style="flex:1; min-width:0;">
+            <img src="${escapeHtml(t.thumbnail)}" alt="" style="width:32px; height:32px; border-radius:5px; object-fit:cover; flex-shrink:0;" />
+            <div style="min-width:0;">
+              <div style="font-size:0.82rem; font-weight:600; color:var(--color-ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.title)}</div>
+              <div style="font-size:0.72rem; color:var(--color-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(t.artist)} · ${escapeHtml(t.genre)}</div>
+            </div>
+          </div>
+          <span style="font-size:0.75rem; font-weight:700; color:${checked ? 'var(--color-gold-bright)' : 'var(--color-muted)'}; flex-shrink:0;">${checked ? 'Dipilih' : '+ Pilih'}</span>
+        </button>`;
+    })
+    .join('');
+
+  el.ghTrackPickList.querySelectorAll('[data-gh-pick-id]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const id = btn.getAttribute('data-gh-pick-id');
+      const idx = state.ghSelectedTrackIds.indexOf(id);
+      if (idx >= 0) state.ghSelectedTrackIds.splice(idx, 1);
+      else state.ghSelectedTrackIds.push(id);
+      renderGithubSongPicker();
+      renderGithubPairedFiles();
+    });
+  });
+
+  renderGithubPairedFiles();
+}
+
+async function runGithubAutoUpload(e) {
+  e.preventDefault();
+  const pairs = buildGithubUploadPairs();
+  if (!pairs.length) {
+    showToast('Pilih minimal 1 file .mp3 / .m4a terlebih dahulu di langkah 2');
+    return;
+  }
+
+  const repo = (el.ghUploadRepoInput?.value || '').trim();
+  const tag = (el.ghUploadTagInput?.value || 'audio-v1').trim();
+  const token = (el.ghUploadTokenInput?.value || '').trim();
+  if (!token) {
+    showToast('Masukkan GitHub Token (izin Contents: Read & Write)');
+    return;
+  }
+
+  if (el.ghRememberTokenCheck?.checked) {
+    localStorage.setItem(STORAGE_GH_TOKEN, token);
+  } else {
+    localStorage.removeItem(STORAGE_GH_TOKEN);
+  }
+
+  el.ghUploadSubmitBtn.disabled = true;
+  el.ghUploadSubmitBtn.setAttribute('data-state', 'loading');
+  el.ghUploadSubmitBtn.textContent = 'Mengunggah ke GitHub...';
+  el.ghUploadProgressBox.hidden = false;
+
+  const uploadedTracks = [];
+  let failedCount = 0;
+
+  try {
+    for (let i = 0; i < pairs.length; i++) {
+      const { file, track } = pairs[i];
+      el.ghUploadProgressBox.textContent = `Mengunggah ${i + 1}/${pairs.length}: ${track.artist} — ${track.title}...`;
+
+      const res = await fetch('/api/github/upload-asset', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          'X-GitHub-Token': token,
+          'X-GitHub-Repo': repo,
+          'X-GitHub-Tag': tag,
+          'X-File-Name': encodeURIComponent(file.name),
+          'X-Track-Title': encodeURIComponent(track.title),
+          'X-Track-Artist': encodeURIComponent(track.artist),
+          'X-Track-Genre': encodeURIComponent(track.genre || 'Pop Indonesia'),
+          'X-Track-Thumb': encodeURIComponent(track.thumbnail || '/assets/cikify-logo.png'),
+        },
+        body: file,
+      });
+
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        failedCount++;
+        el.ghUploadProgressBox.textContent = `Gagal (${file.name}): ${data.error || `HTTP ${res.status}`}`;
+        if (res.status === 413) {
+          showToast('File > 4 MB di Vercel: unggah lewat http://localhost:3000 di Laptop untuk ukuran hingga 35 MB');
+        }
+        continue;
+      }
+      if (data.track) uploadedTracks.push(data.track);
+    }
+
+    if (uploadedTracks.length) {
+      saveBulkCloudAudioTracks(uploadedTracks);
+
+      if (el.ghRememberTokenCheck?.checked) {
+        el.ghUploadProgressBox.textContent = `Menyinkronkan audio-library.json ke GitHub agar otomatis muncul di iPhone...`;
+        await fetch('/api/github/sync-library', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-GitHub-Token': token },
+          body: JSON.stringify({ repo, tracks: state.audioTracks }),
+        }).catch(() => {});
+      }
+
+      state.ghSelectedFiles = [];
+      state.ghSelectedTrackIds = [];
+      if (el.ghAudioFilesInput) el.ghAudioFilesInput.value = '';
+      renderGithubPairedFiles();
+      closeModal('uploadAudioModal');
+      navigate({ type: 'bg_audio' });
+      showToast(`${uploadedTracks.length} lagu otomatis terupload ke GitHub Releases & siap di Background iPhone!`);
+    } else if (failedCount > 0) {
+      showToast('Upload gagal — periksa GitHub Token (izin Contents: Read & Write) atau ukuran file.');
+    }
+  } finally {
+    el.ghUploadSubmitBtn.disabled = false;
+    el.ghUploadSubmitBtn.removeAttribute('data-state');
+    el.ghUploadSubmitBtn.textContent = 'Upload Otomatis ke GitHub Releases';
+    setTimeout(() => {
+      if (el.ghUploadProgressBox) el.ghUploadProgressBox.hidden = true;
+    }, 3500);
+  }
+}
+
 async function syncFromGithubReleases() {
   const rawRepo = (el.ghReleaseRepoInput?.value || 'yusufraffy17-cloud/cikify-music')
     .trim()
@@ -3477,6 +3732,13 @@ function openModal(id) {
     renderConnectDeviceList();
     renderAudioRouteCards();
   }
+  if (id === 'uploadAudioModal') {
+    const savedTok = localStorage.getItem(STORAGE_GH_TOKEN);
+    if (savedTok && el.ghUploadTokenInput && !el.ghUploadTokenInput.value) {
+      el.ghUploadTokenInput.value = savedTok;
+    }
+    renderGithubSongPicker();
+  }
   modal.classList.add('is-open');
 }
 
@@ -3954,11 +4216,28 @@ function wireGlobalEvents() {
     tab.addEventListener('click', () => {
       const mode = tab.getAttribute('data-upload-tab');
       document.querySelectorAll('[data-upload-tab]').forEach((b) => b.classList.toggle('is-active', b === tab));
+      if (el.uploadGithubPanel) el.uploadGithubPanel.hidden = mode !== 'github';
       if (el.uploadAudioBulkPanel) el.uploadAudioBulkPanel.hidden = mode !== 'bulk';
       el.uploadAudioFileForm.hidden = mode !== 'file';
       el.uploadAudioUrlForm.hidden = mode !== 'url';
     });
   });
+
+  // GitHub Upload Song Picker (Favorit / Playlist / Cari Semua Lagu) + Auto-Upload
+  document.querySelectorAll('[data-gh-src]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.ghPickSource = btn.getAttribute('data-gh-src');
+      document.querySelectorAll('[data-gh-src]').forEach((b) => b.classList.toggle('is-active', b === btn));
+      renderGithubSongPicker();
+    });
+  });
+  el.ghPlaylistSelect?.addEventListener('change', () => renderGithubSongPicker());
+  el.ghTrackSearchInput?.addEventListener('input', () => renderGithubSongPicker());
+  el.ghAudioFilesInput?.addEventListener('change', () => {
+    state.ghSelectedFiles = Array.from(el.ghAudioFilesInput.files || []);
+    renderGithubPairedFiles();
+  });
+  el.ghAutoUploadForm?.addEventListener('submit', runGithubAutoUpload);
 
   el.syncGhReleasesBtn?.addEventListener('click', () => syncFromGithubReleases());
 

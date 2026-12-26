@@ -21,8 +21,8 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="/styles/tokens.css?v=19" />
-  <link rel="stylesheet" href="/styles/app.css?v=19" />
+  <link rel="stylesheet" href="/styles/tokens.css?v=20" />
+  <link rel="stylesheet" href="/styles/app.css?v=20" />
 </head>
 <body>
   <div class="app-shell" id="appShell">
@@ -613,28 +613,59 @@
     </div>
   </div>
 
-  <!-- MODAL: UPLOAD / LINK BACKGROUND IPHONE AUDIO (MP3 / M4A / Cloud Stream) -->
+  <!-- MODAL: UPLOAD / BULK IMPORT BACKGROUND IPHONE AUDIO (Dynamic Island & Sleep Mode) -->
   <div class="modal-backdrop" id="uploadAudioModal" role="dialog" aria-modal="true" aria-labelledby="uploadAudioTitle">
-    <div class="modal-card" style="width:min(490px, 100%);">
+    <div class="modal-card modal-card-wide">
       <div class="modal-head">
-        <h2 class="modal-title" id="uploadAudioTitle">Audio Background iPhone (Sleep Mode)</h2>
+        <h2 class="modal-title" id="uploadAudioTitle">Audio Background iPhone &amp; Dynamic Island</h2>
         <button class="icon-circle-btn" data-close-modal="uploadAudioModal" aria-label="Tutup">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         </button>
       </div>
 
       <div style="font-size:0.82rem; color:var(--color-ink-2); background:var(--color-paper-3); padding:11px 13px; border-radius:var(--radius-md); line-height:1.5;">
-        Streaming audio native (<strong style="color:var(--color-gold-bright);">HTTP 206</strong>) dari server — <strong>tidak memenuhi memori internal iPhone</strong>, tetap berbunyi saat layar iPhone mati (sleep) atau pindah aplikasi.
+        Streaming audio native (<strong style="color:var(--color-gold-bright);">HTTP 206</strong>) — <strong>0 MB memenuhi memori iPhone</strong>, bebas iklan, tetap bunyi saat layar iPhone mati / pindah app, &amp; tampil di <strong>Dynamic Island</strong>.
       </div>
 
-      <div style="display:flex; gap:6px;" role="tablist">
-        <button class="chip-btn is-active" data-upload-tab="file" type="button">Upload File MP3 / M4A</button>
-        <button class="chip-btn" data-upload-tab="url" type="button">Link Stream Cloud (GitHub/R2)</button>
+      <div style="display:flex; gap:6px; flex-wrap:wrap;" role="tablist">
+        <button class="chip-btn is-active" data-upload-tab="bulk" type="button">Impor Banyak / GitHub</button>
+        <button class="chip-btn" data-upload-tab="url" type="button">1 Link Cloud</button>
+        <button class="chip-btn" data-upload-tab="file" type="button">Upload Lokal</button>
       </div>
 
-      <form id="uploadAudioFileForm" style="display:flex; flex-direction:column; gap:12px;">
+      <!-- TAB 1 (DEFAULT): 1-TAP GITHUB RELEASES SYNC + BULK PASTE MULTIPLE LINKS -->
+      <div id="uploadAudioBulkPanel" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="bulk-gh-box">
+          <div style="font-family:var(--font-display); font-size:0.9rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">1-Klik Muat Otomatis dari GitHub Releases</div>
+          <div style="font-size:0.78rem; color:var(--color-ink-2); margin-bottom:10px; line-height:1.45;">
+            Upload file <code>.mp3</code> / <code>.m4a</code> ke menu <strong>Releases</strong> di repo GitHub kamu, lalu klik tombol di bawah — semua lagu, judul, artis, &amp; cover otomatis terpasang tanpa salin link satu-satu!
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input class="text-input" id="ghReleaseRepoInput" type="text" value="yusufraffy17-cloud/cikify-music" placeholder="username/nama-repo" style="flex:1; min-width:190px;" aria-label="Nama repository GitHub" />
+            <button type="button" class="primary-gold-btn" id="syncGhReleasesBtn">Muat dari GitHub</button>
+          </div>
+        </div>
+
+        <form id="uploadAudioBulkForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-field">
+            <label class="form-label" for="bulkCloudUrls">Atau Tempel Banyak Link Sekaligus (1 link per baris)</label>
+            <textarea
+              class="text-area-input"
+              id="bulkCloudUrls"
+              rows="5"
+              placeholder="Tempel 1 sampai 100+ link .mp3 / .m4a (satu per baris)&#10;Contoh:&#10;https://github.com/.../Dewa%2019%20-%20Pupus.mp3&#10;https://github.com/.../Bernadya%20-%20Satu%20Bulan.mp3"
+            ></textarea>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:0.76rem; color:var(--color-muted);">Judul, artis, &amp; cover album otomatis dicocokkan dari katalog.</span>
+            <button type="submit" class="primary-gold-btn" id="bulkImportSubmitBtn">Impor Semua Link</button>
+          </div>
+        </form>
+      </div>
+
+      <form id="uploadAudioFileForm" style="display:flex; flex-direction:column; gap:12px;" hidden>
         <div class="form-field">
-          <label class="form-label" for="audioFileInput">Pilih File Audio (.mp3, .m4a, .aac, .wav)</label>
+          <label class="form-label" for="audioFileInput">Pilih File Audio (.mp3, .m4a, .aac, .wav) — Khusus Server Lokal Laptop</label>
           <input class="text-input" id="audioFileInput" type="file" accept=".mp3,.m4a,.aac,.ogg,.wav,.flac,audio/*" required style="padding-top:8px;" />
         </div>
         <div class="form-field">
@@ -707,6 +738,6 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script src="https://www.youtube.com/iframe_api"></script>
-  <script type="module" src="/js/app.js?v=19"></script>
+  <script type="module" src="/js/app.js?v=20"></script>
 </body>
 </html>

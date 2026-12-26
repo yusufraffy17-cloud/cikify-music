@@ -146,6 +146,12 @@ const el = {
   ytHost: document.getElementById('ytHost'),
   nativeAudio: document.getElementById('nativeAudio'),
   uploadAudioModal: document.getElementById('uploadAudioModal'),
+  uploadAudioBulkPanel: document.getElementById('uploadAudioBulkPanel'),
+  uploadAudioBulkForm: document.getElementById('uploadAudioBulkForm'),
+  bulkCloudUrls: document.getElementById('bulkCloudUrls'),
+  bulkImportSubmitBtn: document.getElementById('bulkImportSubmitBtn'),
+  ghReleaseRepoInput: document.getElementById('ghReleaseRepoInput'),
+  syncGhReleasesBtn: document.getElementById('syncGhReleasesBtn'),
   uploadAudioFileForm: document.getElementById('uploadAudioFileForm'),
   uploadAudioUrlForm: document.getElementById('uploadAudioUrlForm'),
   audioFileInput: document.getElementById('audioFileInput'),
@@ -2477,7 +2483,8 @@ function renderBackgroundAudioView() {
 
     <div class="detail-actions">
       <button class="gold-cta-circle" id="bgPlayAllBtn" aria-label="Putar semua" ${tracks.length ? '' : 'disabled'}>${svgPlay(22)}</button>
-      <button class="primary-gold-btn" id="openUploadAudioBtn" type="button">+ Upload MP3 / Link Cloud</button>
+      <button class="primary-gold-btn" id="openUploadAudioBtn" type="button">+ Impor Banyak / GitHub</button>
+      <button class="action-ghost-btn" id="quickSyncGhBtn" type="button">Sinkron GitHub Releases</button>
       <button class="action-ghost-btn" id="bgOpenConnectBtn" type="button">Hubungkan iPhone</button>
     </div>
 
@@ -2486,8 +2493,8 @@ function renderBackgroundAudioView() {
         ? renderTrackTableHtml(tracks, 'Background iPhone', 'bg_audio', true)
         : `<div style="padding:36px 20px; border-radius:var(--radius-lg); background:var(--color-paper-3); color:var(--color-ink-2); text-align:center;">
             <div style="font-family:var(--font-display); font-size:1.05rem; font-weight:700; color:var(--color-ink); margin-bottom:6px;">Belum ada audio Background iPhone</div>
-            <div style="font-size:0.84rem; margin-bottom:16px;">Upload file MP3/M4A ke server atau masukkan link stream HTTPS (GitHub Releases / R2) agar tetap berbunyi saat iPhone sleep.</div>
-            <button class="primary-gold-btn" id="emptyUploadAudioBtn" type="button">+ Tambah Lagu Background</button>
+            <div style="font-size:0.84rem; margin-bottom:16px;">Upload file MP3/M4A ke GitHub Releases lalu klik <strong>Sinkron GitHub Releases</strong> atau tempel banyak link sekaligus — otomatis tampil di Dynamic Island &amp; tetap jalan saat layar mati!</div>
+            <button class="primary-gold-btn" id="emptyUploadAudioBtn" type="button">+ Impor Banyak Lagu / GitHub</button>
           </div>`
     }
   `;
@@ -2497,9 +2504,170 @@ function renderBackgroundAudioView() {
   });
   document.getElementById('openUploadAudioBtn')?.addEventListener('click', () => openModal('uploadAudioModal'));
   document.getElementById('emptyUploadAudioBtn')?.addEventListener('click', () => openModal('uploadAudioModal'));
+  document.getElementById('quickSyncGhBtn')?.addEventListener('click', () => syncFromGithubReleases());
   document.getElementById('bgOpenConnectBtn')?.addEventListener('click', () => openModal('connectModal'));
 
   if (tracks.length) bindTrackRows(tracks, 'Background iPhone', 'bg_audio');
+}
+
+function parseMetaFromAudioUrl(audioUrl, customLineTitle = '', customLineArtist = '') {
+  let title = customLineTitle.trim();
+  let artist = customLineArtist.trim();
+  if (!title) {
+    try {
+      const urlObj = new URL(audioUrl);
+      const rawName = decodeURIComponent(urlObj.pathname.split('/').pop() || '');
+      const base = rawName
+        .replace(/\.(mp3|m4a|aac|ogg|wav|flac|mp4)$/i, '')
+        .replace(/[+_]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const parts = base.split(/\s+[-–—]\s+/);
+      if (parts.length >= 2) {
+        artist = artist || parts[0].trim();
+        title = parts.slice(1).join(' - ').trim();
+      } else {
+        title = base || 'Audio Stream';
+      }
+    } catch {
+      title = 'Audio Stream';
+    }
+  }
+  if (!artist) artist = 'Koleksi Pribadi';
+
+  // Auto-match REAL album cover art & genre from the 1,032+ Cikify catalog for Dynamic Island & Lock Screen!
+  let thumbnail = '/assets/cikify-logo.png';
+  let genre = 'Pop Indonesia';
+  const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  const nTitle = norm(title);
+  const nArtist = norm(artist);
+  if (state.catalog?.tracks?.length && nTitle.length >= 3) {
+    const found = state.catalog.tracks.find((c) => {
+      const ct = norm(c.title);
+      const ca = norm(c.artist);
+      const titleHit = ct === nTitle || ct.includes(nTitle) || nTitle.includes(ct);
+      if (!titleHit) return false;
+      if (nArtist && nArtist !== 'koleksi pribadi') {
+        const tok = nArtist.split(' ')[0];
+        return ca.includes(tok) || nArtist.includes(ca.split(' ')[0]);
+      }
+      return true;
+    });
+    if (found) {
+      thumbnail = found.thumbnail || thumbnail;
+      genre = found.genre || genre;
+      if (artist === 'Koleksi Pribadi') artist = found.artist;
+    }
+  }
+
+  return {
+    id: `audio_cloud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    streamType: 'audio',
+    audioUrl,
+    title,
+    artist,
+    primaryArtist: artist.split(/,|ft\.|feat\.|&/i)[0].trim(),
+    originalArtist: artist.split(/,|ft\.|feat\.|&/i)[0].trim(),
+    genre,
+    subGenre: 'Background iOS Stream',
+    duration: '',
+    durationSec: 0,
+    views: 0,
+    viewsText: 'Background iOS',
+    channel: 'Cloud Audio Stream',
+    isOriginal: true,
+    versionType: 'original',
+    thumbnail,
+    youtubeUrl: audioUrl,
+  };
+}
+
+function saveBulkCloudAudioTracks(newTracks) {
+  const existingUrls = new Set(state.audioTracks.map((t) => t.audioUrl));
+  const added = [];
+  for (const tr of newTracks) {
+    if (!tr?.audioUrl || existingUrls.has(tr.audioUrl)) continue;
+    existingUrls.add(tr.audioUrl);
+    added.push(tr);
+  }
+  if (!added.length) return 0;
+
+  const savedLocal = JSON.parse(localStorage.getItem(STORAGE_CLOUD_AUDIO) || '[]');
+  const mergedLocal = [...added, ...savedLocal];
+  localStorage.setItem(STORAGE_CLOUD_AUDIO, JSON.stringify(mergedLocal));
+
+  state.audioTracks = [...added, ...state.audioTracks];
+  for (const t of added) state.trackById.set(t.id, t);
+
+  renderLibrary();
+  if (state.view.type === 'bg_audio') renderBackgroundAudioView();
+  return added.length;
+}
+
+function deleteBackgroundAudioTrack(trackId) {
+  state.audioTracks = state.audioTracks.filter((t) => t.id !== trackId);
+  const savedLocal = JSON.parse(localStorage.getItem(STORAGE_CLOUD_AUDIO) || '[]').filter((t) => t.id !== trackId);
+  localStorage.setItem(STORAGE_CLOUD_AUDIO, JSON.stringify(savedLocal));
+  fetch(`/api/audio/${encodeURIComponent(trackId)}`, { method: 'DELETE' }).catch(() => {});
+  renderLibrary();
+  if (state.view.type === 'bg_audio') renderBackgroundAudioView();
+  showToast('Lagu dihapus dari Background iPhone');
+}
+
+async function syncFromGithubReleases() {
+  const rawRepo = (el.ghReleaseRepoInput?.value || 'yusufraffy17-cloud/cikify-music')
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/\/+$/, '');
+  if (!/^[^/\s]+\/[^/\s]+$/.test(rawRepo)) {
+    showToast('Format repo harus username/nama-repo (contoh: yusufraffy17-cloud/cikify-music)');
+    return;
+  }
+
+  const btn = el.syncGhReleasesBtn;
+  if (btn) {
+    btn.disabled = true;
+    btn.setAttribute('data-state', 'loading');
+    btn.textContent = 'Memindai Releases...';
+  }
+
+  try {
+    const res = await fetch(`https://api.github.com/repos/${rawRepo}/releases`);
+    if (!res.ok) throw new Error(`GitHub Releases tidak ditemukan (HTTP ${res.status})`);
+    const releases = await res.json();
+    const audioRe = /\.(mp3|m4a|aac|ogg|wav|flac|mp4)$/i;
+    const foundTracks = [];
+
+    for (const rel of Array.isArray(releases) ? releases : []) {
+      for (const asset of rel.assets || []) {
+        const dlUrl = asset.browser_download_url;
+        if (!dlUrl || !audioRe.test(asset.name || dlUrl)) continue;
+        foundTracks.push(parseMetaFromAudioUrl(dlUrl));
+      }
+    }
+
+    if (!foundTracks.length) {
+      showToast(`Belum ada file .mp3/.m4a di Releases ${rawRepo}. Upload file ke Releases GitHub dulu!`);
+      return;
+    }
+
+    const addedCount = saveBulkCloudAudioTracks(foundTracks);
+    closeModal('uploadAudioModal');
+    navigate({ type: 'bg_audio' });
+    if (addedCount > 0) {
+      showToast(`${addedCount} lagu dari GitHub Releases otomatis terpasang!`);
+    } else {
+      showToast(`Semua ${foundTracks.length} lagu dari GitHub Releases sudah ada di daftar`);
+    }
+  } catch (err) {
+    showToast(err.message || 'Gagal membaca GitHub Releases');
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.removeAttribute('data-state');
+      btn.textContent = 'Muat dari GitHub';
+    }
+  }
 }
 
 function renderVersionBadge(track) {
@@ -2560,6 +2728,11 @@ function renderTrackTableHtml(tracks, contextName, contextId, showVersionPill = 
                 <button class="mini-icon-btn" data-add-queue-track="${escapeHtml(t.id)}" aria-label="Tambah ke antrean" title="Tambah ke Antrean" type="button">${svgQueueAdd(15)}</button>
                 <button class="mini-icon-btn ${liked ? 'is-liked' : ''}" data-like-id="${escapeHtml(t.id)}" aria-label="Sukai lagu" type="button">${svgHeart(liked, 15)}</button>
                 <button class="mini-icon-btn" data-add-pl-track="${escapeHtml(t.id)}" aria-label="Tambah ke playlist" type="button">${svgPlus(15)}</button>
+                ${
+                  contextId === 'bg_audio'
+                    ? `<button class="mini-icon-btn" data-delete-bg-track="${escapeHtml(t.id)}" aria-label="Hapus audio" title="Hapus dari Background iPhone" type="button"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>`
+                    : ''
+                }
               </div>
             </div>
           `;
@@ -3106,6 +3279,12 @@ function bindTrackRowsInContainer(table, tracks, contextName, contextId) {
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       openAddToPlaylistModal(btn.getAttribute('data-add-pl-track'));
+    });
+  });
+  table.querySelectorAll('[data-delete-bg-track]').forEach((btn) => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteBackgroundAudioTrack(btn.getAttribute('data-delete-bg-track'));
     });
   });
 }
@@ -3770,14 +3949,74 @@ function wireGlobalEvents() {
     el.muteBtn.classList.toggle('is-active', state.muted);
   });
 
-  // Upload Background iPhone Audio Modal Tabs & Forms
+  // Upload & Bulk Import Background iPhone Audio Modal Tabs & Forms
   document.querySelectorAll('[data-upload-tab]').forEach((tab) => {
     tab.addEventListener('click', () => {
       const mode = tab.getAttribute('data-upload-tab');
       document.querySelectorAll('[data-upload-tab]').forEach((b) => b.classList.toggle('is-active', b === tab));
+      if (el.uploadAudioBulkPanel) el.uploadAudioBulkPanel.hidden = mode !== 'bulk';
       el.uploadAudioFileForm.hidden = mode !== 'file';
       el.uploadAudioUrlForm.hidden = mode !== 'url';
     });
+  });
+
+  el.syncGhReleasesBtn?.addEventListener('click', () => syncFromGithubReleases());
+
+  el.uploadAudioBulkForm?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const rawLines = String(el.bulkCloudUrls?.value || '')
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+    if (!rawLines.length) {
+      showToast('Tempel minimal 1 link .mp3 / .m4a terlebih dahulu');
+      return;
+    }
+
+    const parsedTracks = [];
+    for (const line of rawLines) {
+      // Support both raw URL AND "Artist - Title | https://..."
+      const pipeParts = line.split('|').map((p) => p.trim());
+      if (pipeParts.length >= 2 && /^https?:\/\/.+/i.test(pipeParts[pipeParts.length - 1])) {
+        const urlPart = pipeParts[pipeParts.length - 1];
+        const metaPart = pipeParts[0];
+        const dash = metaPart.split(/\s+[-–—]\s+/);
+        if (dash.length >= 2) {
+          parsedTracks.push(parseMetaFromAudioUrl(urlPart, dash.slice(1).join(' - '), dash[0]));
+        } else {
+          parsedTracks.push(parseMetaFromAudioUrl(urlPart, metaPart, ''));
+        }
+      } else {
+        const urlMatch = line.match(/https?:\/\/\S+/i);
+        if (urlMatch) {
+          parsedTracks.push(parseMetaFromAudioUrl(urlMatch[0]));
+        }
+      }
+    }
+
+    if (!parsedTracks.length) {
+      showToast('Tidak ditemukan link HTTPS valid. Pastikan diawali https://');
+      return;
+    }
+
+    const addedCount = saveBulkCloudAudioTracks(parsedTracks);
+    el.uploadAudioBulkForm.reset();
+    closeModal('uploadAudioModal');
+    navigate({ type: 'bg_audio' });
+    showToast(
+      addedCount > 0
+        ? `${addedCount} lagu berhasil diimpor ke Background iPhone!`
+        : 'Semua link tersebut sudah ada di Background iPhone'
+    );
+  });
+
+  el.audioCloudUrl?.addEventListener('input', () => {
+    const val = el.audioCloudUrl.value.trim();
+    if (/^https?:\/\/.+\.(mp3|m4a|aac|ogg|wav|flac)/i.test(val)) {
+      const guess = parseMetaFromAudioUrl(val);
+      if (!el.audioCloudTitle.value && guess.title !== 'Audio Stream') el.audioCloudTitle.value = guess.title;
+      if (!el.audioCloudArtist.value && guess.artist !== 'Koleksi Pribadi') el.audioCloudArtist.value = guess.artist;
+    }
   });
 
   el.audioFileInput?.addEventListener('change', () => {

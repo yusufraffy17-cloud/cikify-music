@@ -1,0 +1,976 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Cikify — Obsidian Music</title>
+  <meta name="description" content="Cikify: web musik elegan bernuansa ungu velvet, hitam obsidian, dan emas dengan katalog YouTube lintas 10 genre, pencarian lirik, dan sinkronisasi iPhone." />
+  <meta name="theme-color" content="#09080d" />
+  <meta name="referrer" content="origin" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Cikify" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="/assets/cikify-logo.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+
+  <!-- Foundry Fonts: Cabinet Grotesk (Display) + Switzer (UI Body) + Geist Mono (Tabular Time) -->
+  <link rel="preconnect" href="https://api.fontshare.com" crossorigin />
+  <link href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@500,700,800&f[]=switzer@400,500,600,700&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <link rel="stylesheet" href="/styles/tokens.css?v=25" />
+  <link rel="stylesheet" href="/styles/app.css?v=25" />
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- TOP BAR -->
+    <header class="topbar" role="banner">
+      <div class="brand-group">
+        <button class="brand-btn" id="brandHomeBtn" aria-label="Cikify Beranda">
+          <img src="/assets/cikify-logo.png" alt="Logo Cikify" class="brand-logo-img" onerror="this.src='/assets/cikify-logo.svg'" />
+          <span class="brand-wordmark">Cikify</span>
+        </button>
+        <div class="history-nav" aria-label="Riwayat navigasi">
+          <button class="icon-circle-btn" id="navBackBtn" aria-label="Kembali" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+          </button>
+          <button class="icon-circle-btn" id="navForwardBtn" aria-label="Maju" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="search-cluster">
+        <button class="home-pill-btn is-active" id="topHomeBtn" aria-label="Beranda — Genre & Lagu Viral" title="Beranda (Genre & Hits)">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+        </button>
+        <div class="search-box-wrap" id="searchBoxWrap">
+          <form class="search-form" id="searchForm" role="search">
+            <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input
+              type="search"
+              id="searchInput"
+              class="search-input"
+              placeholder="Cari lagu, artis, lirik, atau romaji Jepang (cth: shi ra, shinunoga)..."
+              autocomplete="off"
+              aria-label="Cari judul, artis, atau sepenggal lirik lagu"
+              aria-expanded="false"
+              aria-controls="searchDropdown"
+            />
+            <button type="button" class="search-clear-btn" id="searchClearBtn" aria-label="Hapus pencarian" hidden>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+            <button type="submit" class="search-yt-btn" id="searchYtBtn" title="Identifikasi Lirik & Cari di YouTube">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <span>Lirik &amp; YT</span>
+            </button>
+          </form>
+          <div class="search-dropdown" id="searchDropdown" role="listbox" aria-label="Saran pencarian" hidden></div>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button class="connect-top-btn" id="lockAppBtn" aria-label="Kunci Web agar tidak keluar (PIN 0000)" title="Kunci Web (tetap bebas pilih lagu, butuh PIN 0000 untuk keluar)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          <span class="btn-label" id="lockAppLabel">Kunci</span>
+        </button>
+        <button class="connect-top-btn" id="openConnectTopBtn" title="Hubungkan ke iPhone & Perangkat Lain">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+          <span class="btn-label">iPhone</span>
+        </button>
+        <button class="subtle-pill-btn" id="installPwaBtn" title="Pasang Cikify di HP atau Desktop">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          <span>Install</span>
+        </button>
+        <button class="avatar-btn" id="profileBtn" aria-label="Profil Cikify" title="Cikify">C</button>
+      </div>
+    </header>
+
+    <!-- 3-COLUMN MAIN WORKSPACE -->
+    <div class="workspace" id="workspace">
+      <!-- LEFT PANEL: YOUR LIBRARY -->
+      <aside class="panel sidebar" aria-label="Koleksi Kamu">
+        <div class="library-header">
+          <button class="library-toggle-btn" id="toggleSidebarBtn" title="Kecilkan / Perbesar Koleksi">
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4.5"/><path d="M9 19.5V4.5"/><path d="m14 5 5.5 14.5"/></svg>
+            <span class="library-label">Your Library</span>
+          </button>
+          <div style="display:flex; align-items:center; gap:5px;">
+            <button class="icon-circle-btn pl-sync-icon-btn" id="openPlSyncBtn" title="Sinkronisasi Playlist ke Semua Perangkat" aria-label="Sinkronisasi Playlist">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/><path d="M16 16h5v5"/></svg>
+            </button>
+            <button class="create-pl-btn" id="openCreatePlaylistBtn" title="Buat Playlist Baru">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <span class="create-label">Create</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="library-tabs" role="tablist" aria-label="Filter Koleksi">
+          <button class="chip-btn is-active" data-lib-tab="playlists" role="tab" aria-selected="true">Playlists</button>
+          <button class="chip-btn" data-lib-tab="artists" role="tab" aria-selected="false">Artists</button>
+          <button class="chip-btn" data-lib-tab="genres" role="tab" aria-selected="false">Genres</button>
+        </div>
+
+        <div class="library-list" id="libraryList"></div>
+      </aside>
+
+      <!-- CENTER PANEL: MAIN STAGE -->
+      <main class="panel main-stage" id="mainStage" role="main">
+        <div class="main-scroll" id="mainScroll"></div>
+      </main>
+
+      <!-- RIGHT PANEL: NOW PLAYING -->
+      <aside class="panel rightbar" id="rightbar" aria-label="Sedang Diputar">
+        <div class="rightbar-head">
+          <span class="rightbar-context" id="npContextName">Beranjak Dewasa Radio</span>
+          <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+            <div class="np-mode-switch" role="group" aria-label="Mode tampilan pemutar">
+              <button class="np-mode-btn is-active" id="modeCoverBtn" type="button">Cover</button>
+              <button class="np-mode-btn" id="modeVideoBtn" type="button">Video</button>
+            </div>
+            <button class="mini-icon-btn" id="closeRightbarBtn" aria-label="Tutup Panel Now Playing" title="Sembunyikan Panel">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="rightbar-scroll">
+          <div class="np-art-stage" id="npArtStage">
+            <img id="npCoverImg" src="/assets/cikify-logo.png" alt="Cover lagu" />
+          </div>
+
+          <div class="np-track-row">
+            <div style="min-width:0; flex:1;">
+              <h2 class="np-title" id="npTitle">Memuat katalog...</h2>
+              <div class="np-artist" id="npArtist">Cikify</div>
+            </div>
+            <div style="display:flex; gap:2px;">
+              <button class="mini-icon-btn" id="npLikeBtn" aria-label="Sukai lagu" title="Simpan ke Disukai">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+              </button>
+              <button class="mini-icon-btn" id="npAddPlBtn" aria-label="Tambah ke playlist" title="Tambah ke Playlist">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="np-meta-line" id="npBadges"></div>
+
+          <!-- Lyrics Preview Card -->
+          <section class="np-card" aria-label="Pratinjau Lirik">
+            <div class="np-card-head">
+              <span class="np-card-title">Lirik</span>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <div class="lyric-offset-ctrl" title="Geser timing lirik bila intro video musik berbeda">
+                  <button class="lyric-offset-btn" id="npSlowBtn" type="button" aria-label="Mundurkan lirik 0.5 detik">-0.5</button>
+                  <button class="lyric-offset-val" id="npOffsetVal" type="button" title="Reset ke 0.0s">0.0s</button>
+                  <button class="lyric-offset-btn" id="npFastBtn" type="button" aria-label="Majukan lirik 0.5 detik">+0.5</button>
+                </div>
+                <button class="shelf-link" id="openFsLyricsBtn" type="button">Penuh</button>
+              </div>
+            </div>
+            <div class="lyrics-preview-body is-muted" id="npLyricsBody">
+              Memutar lagu akan otomatis memuat lirik...
+            </div>
+          </section>
+
+          <!-- Track Details -->
+          <section class="np-card" aria-label="Tentang Lagu">
+            <div class="np-card-head">
+              <span class="np-card-title">Kredit &amp; Sumber</span>
+            </div>
+            <div id="npInfoBody" class="np-info-list">
+              Pilih lagu untuk melihat detail genre &amp; sumber YouTube.
+            </div>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <!-- BOTTOM PERSISTENT PLAYER BAR -->
+    <footer class="player-bar" role="region" aria-label="Kontrol Pemutar Musik">
+      <div class="player-left">
+        <img id="barCoverImg" class="player-thumb" src="/assets/cikify-logo.png" alt="Cover aktif" />
+        <div class="player-meta">
+          <button class="player-title" id="barTitleBtn">Cikify</button>
+          <div class="player-artist" id="barArtist">Pilih lagu untuk memutar</div>
+        </div>
+        <button class="mini-icon-btn" id="barLikeBtn" aria-label="Sukai lagu aktif" title="Sukai lagu">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+        </button>
+        <button class="mini-icon-btn" id="barAddPlBtn" aria-label="Tambah lagu aktif ke playlist" title="Tambah ke Playlist">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+        </button>
+      </div>
+
+      <div class="player-center">
+        <div class="player-controls">
+          <button class="ctrl-btn" id="shuffleBtn" aria-label="Acak" title="Acak (Shuffle)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+          <button class="ctrl-btn" id="prevBtn" aria-label="Lagu sebelumnya" title="Sebelumnya">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button class="play-main-btn" id="playPauseBtn" aria-label="Putar / Jeda" title="Putar / Jeda (Spasi)">
+            <span class="play-btn-ring" aria-hidden="true"></span>
+            <svg id="playIcon" class="play-morph-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <svg id="pauseIcon" class="play-morph-icon" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+          <button class="ctrl-btn stop-ctrl-btn" id="stopBtn" aria-label="Hentikan lagu" title="Stop (Reset ke 0:00)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+          </button>
+          <button class="ctrl-btn" id="nextBtn" aria-label="Lagu berikutnya" title="Berikutnya">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+          <button class="ctrl-btn" id="repeatBtn" aria-label="Ulangi" title="Ulangi (Repeat)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+        <div class="progress-row">
+          <span class="time-label" id="currentTimeLabel">0:00</span>
+          <input type="range" min="0" max="100" value="0" step="0.5" class="range-slider" id="seekSlider" aria-label="Posisi lagu" />
+          <span class="time-label is-right" id="durationLabel">0:00</span>
+        </div>
+      </div>
+
+      <div class="player-right">
+        <button class="ctrl-btn" id="toggleLyricsBtn" aria-label="Lirik" title="Tampilkan Lirik Tersinkronisasi">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+        </button>
+        <button class="ctrl-btn" id="openQueueBtn" aria-label="Antrean lagu" title="Antrean (Queue)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/><polygon points="18 12 22 15 18 18" fill="currentColor"/></svg>
+        </button>
+        <button class="ctrl-btn" id="openConnectBarBtn" aria-label="Hubungkan ke iPhone" title="Cikify Connect (iPhone & Perangkat)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+        </button>
+        <div class="volume-wrap">
+          <button class="ctrl-btn" id="muteBtn" aria-label="Bisukan suara" title="Volume">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          </button>
+          <input type="range" min="0" max="100" value="85" class="range-slider" id="volumeSlider" aria-label="Volume" />
+        </div>
+        <button class="ctrl-btn is-active" id="toggleRightbarBtn" aria-label="Panel Now Playing" title="Tampilkan / Sembunyikan Panel Kanan">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/></svg>
+        </button>
+        <button class="ctrl-btn" id="openFullscreenBtn" aria-label="Layar Penuh" title="Mode Layar Penuh">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        </button>
+      </div>
+    </footer>
+
+    <!-- DEVICE STATUS BAR -->
+    <button class="device-status-bar" id="deviceStatusBar" type="button" title="Kelola koneksi iPhone & perangkat">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12a10 10 0 0 1 18-6"/><path d="M5 12a7 7 0 0 1 12-4.2"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>
+      <span id="deviceStatusText">Cikify Connect · Siap terhubung ke iPhone &amp; perangkat lain</span>
+    </button>
+  </div>
+
+  <!-- MOBILE MINI-PLAYER POP-UP & BOTTOM NAV (Matches iPhone Spotify Screenshot 1) -->
+  <div class="mobile-miniplayer" id="mobileMiniPlayer" role="region" aria-label="Pemutar Mini">
+    <img id="mobileCoverImg" class="mobile-mini-thumb" src="/assets/cikify-logo.png" alt="Cover" />
+    <button class="mobile-mini-meta" id="mobileOpenFsBtn" type="button">
+      <div class="mobile-mini-title" id="mobileTitle">Cikify</div>
+      <div class="mobile-mini-sub" id="mobileArtist">
+        <span class="mini-output-dot" aria-hidden="true"></span>
+        <span id="mobileOutputLabel">Audio Bawaan</span>
+      </div>
+    </button>
+    <button class="mini-icon-btn mobile-device-btn" id="mobileDeviceBtn" aria-label="Output Audio & Perangkat" title="Headset / Speaker / Connect">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+    </button>
+    <button class="mini-icon-btn" id="mobileLikeBtn" aria-label="Sukai">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+    </button>
+    <button class="play-main-btn" id="mobilePlayBtn" aria-label="Putar / Jeda" style="width:36px; height:36px;">
+      <span class="play-btn-ring" aria-hidden="true"></span>
+      <svg id="mobilePlayIcon" class="play-morph-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+      <svg id="mobilePauseIcon" class="play-morph-icon" width="15" height="15" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+    </button>
+    <div class="mobile-mini-progress" aria-hidden="true"><span id="mobileMiniProgressFill"></span></div>
+  </div>
+
+  <nav class="mobile-nav" aria-label="Navigasi Mobile">
+    <button class="mobile-nav-btn is-active" data-mobile-nav="home">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg>
+      <span>Beranda</span>
+    </button>
+    <button class="mobile-nav-btn" data-mobile-nav="search">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Cari</span>
+    </button>
+    <button class="mobile-nav-btn" data-mobile-nav="queue" aria-label="Antrean Lagu">
+      <span class="mobile-nav-icon-wrap">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/><polygon points="18 12 22 15 18 18" fill="currentColor"/></svg>
+        <span class="mobile-queue-badge" id="mobileQueueBadge" hidden>0</span>
+      </span>
+      <span>Antrean</span>
+    </button>
+    <button class="mobile-nav-btn" data-mobile-nav="library">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5V4.5"/><path d="M9 19.5V4.5"/><path d="m14 5 5.5 14.5"/></svg>
+      <span>Koleksi</span>
+    </button>
+    <button class="mobile-nav-btn" data-mobile-nav="connect">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+      <span>iPhone</span>
+    </button>
+  </nav>
+
+  <!-- IMMERSIVE SCROLLABLE NOW PLAYING SHEET (Matches iPhone Screenshots 2 & 3!) -->
+  <div class="fullscreen-overlay" id="fullscreenOverlay" role="dialog" aria-modal="true" aria-label="Sedang Diputar">
+    <div class="fs-sheet-scroll" id="fsSheetScroll">
+      <div class="fs-top">
+        <button class="icon-circle-btn" id="fsCloseBtn" aria-label="Tutup" title="Tutup (Esc)">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <span class="fs-context" id="fsContextName">Beranjak Dewasa Radio</span>
+        <div style="display:flex; align-items:center; gap:6px;">
+          <button class="icon-circle-btn" id="fsLockBtn" aria-label="Kunci Layar" title="Kunci Layar (PIN 0000)">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+          </button>
+          <button class="icon-circle-btn" id="fsQueueBtn" aria-label="Antrean" title="Antrean Putar">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/><polygon points="18 12 22 15 18 18" fill="currentColor"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="fs-main-block">
+        <div class="fs-art-wrap" id="fsArtWrap">
+          <img id="fsCoverImg" src="/assets/cikify-logo.png" alt="Cover layar penuh" />
+        </div>
+
+        <div class="fs-title-bar">
+          <div style="min-width:0; flex:1;">
+            <h2 class="fs-track-title" id="fsTitle">Cikify</h2>
+            <div class="fs-track-artist" id="fsArtist">Cikify</div>
+          </div>
+          <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
+            <button class="mini-icon-btn" id="fsAddPlBtn" aria-label="Tambah ke playlist" title="Tambah ke Playlist" style="width:38px; height:38px;">
+              <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg>
+            </button>
+            <button class="mini-icon-btn" id="fsLikeBtn" aria-label="Sukai lagu" style="width:38px; height:38px;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="fs-progress-wrap">
+          <input type="range" min="0" max="100" value="0" step="0.5" class="range-slider" id="fsSeekSlider" aria-label="Posisi lagu" />
+          <div class="fs-time-row">
+            <span class="time-label" id="fsCurrentTime">0:00</span>
+            <span class="time-label is-right" id="fsDuration">0:00</span>
+          </div>
+        </div>
+
+        <div class="fs-transport-row">
+          <button class="ctrl-btn" id="fsShuffleBtn" aria-label="Acak">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+          </button>
+          <button class="ctrl-btn" id="fsPrevBtn" aria-label="Sebelumnya">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+          </button>
+          <button class="play-main-btn" id="fsPlayPauseBtn" aria-label="Putar / Jeda" style="width:62px; height:62px;">
+            <span class="play-btn-ring" aria-hidden="true"></span>
+            <svg id="fsPlayIcon" class="play-morph-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            <svg id="fsPauseIcon" class="play-morph-icon" width="24" height="24" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+          </button>
+          <button class="ctrl-btn" id="fsNextBtn" aria-label="Berikutnya">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+          </button>
+          <button class="ctrl-btn" id="fsRepeatBtn" aria-label="Ulangi">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+          </button>
+        </div>
+
+        <div class="fs-utility-row">
+          <button class="fs-output-pill" id="fsConnectBtn" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            <span id="fsOutputLabel">Audio Bawaan · Connect</span>
+          </button>
+          <div style="display:flex; align-items:center; gap:6px;">
+            <button class="ctrl-btn" id="fsVideoToggleBtn" aria-label="Pemutar YouTube" title="Tampilkan Pemutar YouTube (untuk iPhone)">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="3"/><polygon points="10 9 15 12 10 15" fill="currentColor"/></svg>
+            </button>
+            <button class="ctrl-btn stop-ctrl-btn" id="fsStopBtn" aria-label="Stop" title="Stop">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+            </button>
+            <button class="ctrl-btn" id="fsLyricsToggleBtn" aria-label="Buka lirik penuh" title="Tampilkan Lirik Penuh">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- SCROLL DOWN: PRATINJAU LIRIK CARD (Matches iPhone Screenshot 3!) -->
+      <section class="fs-lyrics-preview-card" id="fsLyricsPreviewCard" aria-label="Pratinjau Lirik">
+        <div class="fs-lyrics-card-head">
+          <span style="font-family:var(--font-display); font-weight:700; font-size:0.95rem; color:var(--color-ink);">Pratinjau lirik</span>
+          <span class="lyrics-sync-pill" id="fsPreviewSyncPill">Tersinkronisasi</span>
+        </div>
+        <div class="fs-lyrics-preview-lines" id="fsLyricsPreviewLines">Memuat lirik...</div>
+        <div style="margin-top:14px;">
+          <button class="fs-show-lyrics-btn" id="fsOpenFullLyricsBtn" type="button">Tampilkan lirik</button>
+        </div>
+      </section>
+
+      <!-- SCROLL DOWN: JELAJAHI ARTIS (Matches Screenshot 3 bottom!) -->
+      <section class="fs-explore-card" id="fsExploreCard" hidden>
+        <h3 class="fs-explore-title" id="fsExploreTitle">Jelajahi Artis</h3>
+        <div class="media-shelf" id="fsExploreShelf"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN IMMERSIVE LYRICS VIEW (Matches iPhone Screenshot 4!) -->
+  <div class="lyrics-full-overlay" id="lyricsFullOverlay" role="dialog" aria-modal="true" aria-label="Lirik Penuh">
+    <div class="lyrics-full-top">
+      <button class="icon-circle-btn" id="lyricsFullCloseBtn" aria-label="Tutup Lirik Penuh">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="lyrics-full-track-head">
+        <div class="lyrics-full-title" id="lfTitle">Cikify</div>
+        <div class="lyrics-full-artist" id="lfArtist">Cikify</div>
+      </div>
+      <div class="lyric-offset-ctrl" style="background:oklch(14% 0.03 295 / 0.55);">
+        <button class="lyric-offset-btn" id="lfSlowBtn" type="button">-0.5</button>
+        <button class="lyric-offset-val" id="lfOffsetVal" type="button">0.0s</button>
+        <button class="lyric-offset-btn" id="lfFastBtn" type="button">+0.5</button>
+      </div>
+    </div>
+
+    <div class="fs-lyrics-box lyrics-full-scroll" id="fsLyricsBox">Memuat lirik...</div>
+
+    <div class="lyrics-full-bottom">
+      <div class="fs-progress-wrap" style="max-width:560px; width:100%;">
+        <input type="range" min="0" max="100" value="0" step="0.5" class="range-slider" id="lfSeekSlider" aria-label="Posisi lagu lirik penuh" />
+        <div class="fs-time-row">
+          <span class="time-label" id="lfCurrentTime">0:00</span>
+          <span class="time-label is-right" id="lfDuration">0:00</span>
+        </div>
+      </div>
+      <div class="lyrics-full-controls">
+        <button class="ctrl-btn" id="lfPrevBtn" aria-label="Sebelumnya">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6 8.5 6V6z"/></svg>
+        </button>
+        <button class="play-main-btn" id="lfPlayPauseBtn" aria-label="Putar / Jeda" style="width:54px; height:54px;">
+          <span class="play-btn-ring" aria-hidden="true"></span>
+          <svg id="lfPlayIcon" class="play-morph-icon" width="21" height="21" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          <svg id="lfPauseIcon" class="play-morph-icon" width="21" height="21" viewBox="0 0 24 24" fill="currentColor" hidden><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+        </button>
+        <button class="ctrl-btn" id="lfNextBtn" aria-label="Berikutnya">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CIKIFY CONNECT -->
+  <div class="modal-backdrop" id="connectModal" role="dialog" aria-modal="true" aria-labelledby="connectModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2 class="modal-title" id="connectModalTitle">Cikify Connect — Jalur Audio &amp; Sinkron</h2>
+        <button class="icon-circle-btn" data-close-modal="connectModal" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <!-- 3-OPTION AUDIO ROUTE PICKER (iPhone / Bluetooth Headset / Laptop) -->
+      <div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+          <h3 style="font-size:0.95rem; color:var(--color-ink);">Pilih Sumber Keluaran Audio</h3>
+          <span class="mono" style="font-size:0.74rem; color:var(--color-gold);" id="audioRouteActiveBadge">Aktif</span>
+        </div>
+        <div class="audio-route-grid" id="audioRouteGrid" role="radiogroup" aria-label="Pilih jalur audio">
+          <button class="audio-route-card" id="routeIphoneBtn" data-audio-route="iphone" type="button" role="radio" aria-checked="false">
+            <span class="audio-route-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2.5"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+            </span>
+            <span class="audio-route-title">Audio iPhone</span>
+            <span class="audio-route-sub" id="routeIphoneSub">Speaker iPhone</span>
+          </button>
+
+          <button class="audio-route-card" id="routeBluetoothBtn" data-audio-route="bluetooth" type="button" role="radio" aria-checked="false">
+            <span class="audio-route-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+            </span>
+            <span class="audio-route-title">Bluetooth / Headset</span>
+            <span class="audio-route-sub" id="routeBluetoothSub">AirPods / TWS</span>
+          </button>
+
+          <button class="audio-route-card" id="routeLaptopBtn" data-audio-route="laptop" type="button" role="radio" aria-checked="false">
+            <span class="audio-route-icon">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>
+            </span>
+            <span class="audio-route-title">Audio Laptop</span>
+            <span class="audio-route-sub" id="routeLaptopSub">Speaker Laptop</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- SECTION A: DETAIL PERANGKAT BLUETOOTH / SPEAKER -->
+      <div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+          <h3 style="font-size:0.95rem; color:var(--color-ink);">Detail Headset Bluetooth &amp; Speaker</h3>
+          <button class="chip-btn" id="scanAudioOutputsBtn" type="button">Deteksi Headset</button>
+        </div>
+        <div class="device-list" id="audioOutputListContainer"></div>
+      </div>
+
+      <!-- SECTION B: SINKRONISASI PERANGKAT IPHONE <-> LAPTOP -->
+      <div>
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px;">
+          <h3 style="font-size:0.95rem; color:var(--color-ink);">Perangkat Tersambung (iPhone &harr; Laptop)</h3>
+          <span class="mono" style="font-size:0.75rem; color:var(--color-gold);" id="deviceCountBadge">1 online</span>
+        </div>
+        <label class="sync-toggle-row">
+          <input type="checkbox" id="followSyncCheckbox" checked />
+          <span><strong>Mode Saling Mengikuti</strong> — saat iPhone memutar lagu, Laptop otomatis mengikuti lagu &amp; liriknya secara real-time</span>
+        </label>
+        <div class="device-list" id="deviceListContainer" style="margin-top:8px;"></div>
+      </div>
+
+      <div class="connect-grid" id="connectQrSection">
+        <div class="qr-frame">
+          <img id="connectQrImg" src="" alt="QR Code untuk buka Cikify di iPhone" />
+        </div>
+        <div style="min-width:0;">
+          <h3 style="font-size:1rem; color:var(--color-ink); margin-bottom:6px;">Scan dari Kamera iPhone</h3>
+          <p style="margin:0; font-size:0.84rem; color:var(--color-ink-2);">
+            Pastikan iPhone di Wi-Fi yang sama, atau deploy ke Render/GitHub agar bisa dipakai kapan saja lewat 4G/5G tanpa laptop.
+          </p>
+          <div class="lan-url-box">
+            <span class="lan-url-text" id="lanUrlText">Mendeteksi jaringan...</span>
+            <button class="chip-btn is-active" id="copyLanUrlBtn" type="button">Salin</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pwa-steps">
+        <strong style="color:var(--color-gold-bright);">Pasang sebagai Aplikasi iPhone (PWA)</strong>
+        <ol>
+          <li>Buka tautan Cikify di <strong>Safari iPhone</strong>.</li>
+          <li>Ketuk tombol <strong>Share → Add to Home Screen</strong>.</li>
+          <li>Kontrol Lock Screen, Dynamic Island &amp; AirPods aktif otomatis.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CUSTOM QUEUE (ADD FROM ALL SONGS, REORDER, DELETE, SYNC iPHONE <-> LAPTOP) -->
+  <div class="modal-backdrop" id="queueModal" role="dialog" aria-modal="true" aria-labelledby="queueModalTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+          <h2 class="modal-title" id="queueModalTitle">Antrean Putar</h2>
+          <span class="mono" style="font-size:0.76rem; color:var(--color-gold);" id="queueCountBadge">0 lagu</span>
+        </div>
+        <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+          <button class="chip-btn" id="shuffleQueueBtn" type="button" title="Acak urutan antrean berikutnya">Acak</button>
+          <button class="chip-btn" id="clearQueueBtn" type="button" title="Hapus semua lagu setelah lagu aktif">Bersihkan</button>
+          <button class="icon-circle-btn" data-close-modal="queueModal" aria-label="Tutup">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- ADD ANY SONG FROM ENTIRE CATALOG RIGHT INSIDE QUEUE -->
+      <div class="queue-add-panel">
+        <div class="queue-search-row">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--color-muted); flex-shrink:0;"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input
+            type="search"
+            id="queueSearchInput"
+            class="queue-search-input"
+            placeholder="Tambah lagu ke antrean dari semua katalog (10.000+ lagu)..."
+            autocomplete="off"
+            aria-label="Cari lagu untuk ditambahkan ke antrean"
+          />
+          <button type="button" class="search-clear-btn" id="queueSearchClearBtn" aria-label="Hapus pencarian antrean" hidden>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <div class="queue-picker-results" id="queuePickerResults" hidden></div>
+      </div>
+
+      <div class="queue-list" id="queueListContainer"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: CREATE PLAYLIST -->
+  <div class="modal-backdrop" id="createPlaylistModal" role="dialog" aria-modal="true" aria-labelledby="createPlTitle">
+    <div class="modal-card" style="width:min(440px, 100%);">
+      <div class="modal-head">
+        <h2 class="modal-title" id="createPlTitle">Buat Playlist Baru</h2>
+        <button class="icon-circle-btn" data-close-modal="createPlaylistModal" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <form id="createPlaylistForm" style="display:flex; flex-direction:column; gap:14px;">
+        <div class="form-field">
+          <label class="form-label" for="newPlName">Nama Playlist</label>
+          <input class="text-input" id="newPlName" type="text" placeholder="Contoh: Malam Tenang, Roadtrip Reggae" required maxlength="60" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="newPlDesc">Deskripsi (opsional)</label>
+          <input class="text-input" id="newPlDesc" type="text" placeholder="Nuansa atau koleksi lagu pilihanmu" maxlength="120" />
+        </div>
+        <button type="submit" class="primary-gold-btn">Simpan Playlist</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ADD TO PLAYLIST -->
+  <div class="modal-backdrop" id="addToPlModal" role="dialog" aria-modal="true" aria-labelledby="addToPlTitle">
+    <div class="modal-card" style="width:min(450px, 100%);">
+      <div class="modal-head">
+        <h2 class="modal-title" id="addToPlTitle">Tambahkan ke Playlist</h2>
+        <button class="icon-circle-btn" data-close-modal="addToPlModal" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="addToPlTrackPreview" class="add-pl-track-preview" hidden></div>
+      <form id="quickAddPlForm" class="quick-create-pl-row">
+        <input class="text-input" id="quickAddPlInput" type="text" placeholder="Buat playlist baru & langsung masukkan lagu..." maxlength="60" autocomplete="off" />
+        <button type="submit" class="primary-gold-btn" style="flex-shrink:0; padding:0 14px;">+ Buat</button>
+      </form>
+      <div id="addToPlList" class="device-list" style="max-height:42dvh; overflow-y:auto;"></div>
+      <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding-top:4px; border-top:1px solid var(--color-line);">
+        <span style="font-size:0.75rem; color:var(--color-muted);" id="addToPlSyncHint">Tersimpan &amp; siap sinkron lintas perangkat</span>
+        <button type="button" class="shelf-link" id="openSyncFromAddPlBtn">Sinkron Perangkat</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: CROSS-DEVICE PLAYLIST SYNC (iPhone <-> Laptop <-> Semua Perangkat) -->
+  <div class="modal-backdrop" id="playlistSyncModal" role="dialog" aria-modal="true" aria-labelledby="plSyncTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h2 class="modal-title" id="plSyncTitle">Sinkronisasi Playlist Lintas Perangkat</h2>
+        <button class="icon-circle-btn" data-close-modal="playlistSyncModal" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div class="pl-sync-status-card" id="plSyncStatusCard">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+          <div>
+            <div style="font-family:var(--font-display); font-weight:700; color:var(--color-ink);" id="plSyncModeLabel">Sinkronisasi Siap</div>
+            <div style="font-size:0.78rem; color:var(--color-ink-2); margin-top:2px;" id="plSyncSummaryText">0 playlist pribadi · 0 lagu disukai</div>
+          </div>
+          <span class="ver-pill is-original" id="plSyncBadge">Aktif</span>
+        </div>
+      </div>
+
+      <!-- SECTION 1: AUTO-SYNC CLOUD VIA GITHUB (GRATIS 24 JAM UNTUK VERCEL + IPHONE + LAPTOP) -->
+      <div class="gh-step-box">
+        <div style="font-family:var(--font-display); font-size:0.92rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">
+          1. Auto-Sync Cloud 24 Jam (iPhone &harr; Laptop &harr; Semua Perangkat)
+        </div>
+        <div style="font-size:0.78rem; color:var(--color-ink-2); margin-bottom:10px; line-height:1.45;">
+          Playlist &amp; Lagu Disukai disimpan live ke file <code>data/user-playlists.json</code> di repo GitHub kamu (gratis selamanya, langsung terbaca di iPhone/Laptop tanpa tunggu deploy ulang).
+        </div>
+
+        <form id="plCloudSyncForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:8px;">
+            <div class="form-field">
+              <label class="form-label" for="plSyncRepoInput">Repo GitHub</label>
+              <input class="text-input" id="plSyncRepoInput" type="text" value="yusufraffy17-cloud/cikify-music" required />
+            </div>
+            <div class="form-field">
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                <label class="form-label" for="plSyncTokenInput">GitHub Token (untuk simpan otomatis)</label>
+                <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer" style="font-size:0.72rem; color:var(--color-gold); text-decoration:underline;">Buat Token</a>
+              </div>
+              <input class="text-input" id="plSyncTokenInput" type="password" placeholder="Opsional untuk baca; wajib untuk auto-simpan" autocomplete="off" />
+            </div>
+          </div>
+
+          <label class="sync-toggle-row" style="padding:8px 10px;">
+            <input type="checkbox" id="plAutoCloudCheck" checked />
+            <span><strong>Auto-Sync Otomatis</strong> — setiap tambah/hapus lagu di playlist atau Like langsung tersinkron ke semua perangkat</span>
+          </label>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="submit" class="primary-gold-btn" id="plPushCloudBtn">Simpan &amp; Sinkron ke Cloud</button>
+            <button type="button" class="action-ghost-btn" id="plPullCloudBtn">Ambil Playlist dari Cloud</button>
+          </div>
+          <div id="plCloudMsg" style="font-size:0.78rem; color:var(--color-ink-2);" hidden></div>
+        </form>
+      </div>
+
+      <!-- SECTION 2: INSTANT QR / LINK TRANSFER TANPA TOKEN -->
+      <div class="gh-step-box">
+        <div style="font-family:var(--font-display); font-size:0.92rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">
+          2. Transfer Instan ke iPhone / HP Lain (Scan QR atau Link)
+        </div>
+        <div style="font-size:0.78rem; color:var(--color-ink-2); margin-bottom:10px; line-height:1.45;">
+          Scan QR di bawah dari Kamera iPhone untuk langsung memindahkan semua playlist &amp; Lagu Disukai ke iPhone tanpa mengetik apa pun.
+        </div>
+        <div class="connect-grid" style="margin-top:4px;">
+          <div class="qr-frame" style="width:136px; height:136px;">
+            <img id="plSyncQrImg" src="" alt="QR Code Sinkronisasi Playlist" />
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px; min-width:0; justify-content:center;">
+            <label class="sync-toggle-row" style="padding:7px 10px; font-size:0.76rem;">
+              <input type="checkbox" id="plQrIncludeTokenCheck" />
+              <span>Ikutkan pengaturan Cloud Auto-Sync di QR (hanya untuk perangkat milikmu sendiri)</span>
+            </label>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="primary-gold-btn" id="plCopySyncLinkBtn">Salin Link Sinkron</button>
+              <button type="button" class="action-ghost-btn" id="plExportJsonBtn">Unduh Backup</button>
+              <button type="button" class="action-ghost-btn" id="plImportJsonBtn">Impor Backup</button>
+              <input type="file" id="plImportFileInput" accept=".json" hidden />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: UPLOAD / BULK IMPORT BACKGROUND IPHONE AUDIO (Dynamic Island & Sleep Mode) -->
+  <div class="modal-backdrop" id="uploadAudioModal" role="dialog" aria-modal="true" aria-labelledby="uploadAudioTitle">
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h2 class="modal-title" id="uploadAudioTitle">Audio Background iPhone &amp; Dynamic Island</h2>
+        <button class="icon-circle-btn" data-close-modal="uploadAudioModal" aria-label="Tutup">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+
+      <div style="font-size:0.82rem; color:var(--color-ink-2); background:var(--color-paper-3); padding:11px 13px; border-radius:var(--radius-md); line-height:1.5;">
+        Streaming audio native (<strong style="color:var(--color-gold-bright);">HTTP 206</strong>) — <strong>0 MB memenuhi memori iPhone</strong>, bebas iklan, tetap bunyi saat layar iPhone mati / pindah app, &amp; tampil di <strong>Dynamic Island</strong>.
+      </div>
+
+      <div style="display:flex; gap:6px; flex-wrap:wrap;" role="tablist">
+        <button class="chip-btn is-active" data-upload-tab="github" type="button">Upload ke GitHub</button>
+        <button class="chip-btn" data-upload-tab="bulk" type="button">Sinkron / Tempel Link</button>
+        <button class="chip-btn" data-upload-tab="url" type="button">1 Link Cloud</button>
+        <button class="chip-btn" data-upload-tab="file" type="button">Upload Lokal</button>
+      </div>
+
+      <!-- TAB 0 (DEFAULT): PICK FROM FAVORIT / PLAYLIST / SEARCH -> AUTO-UPLOAD TO GITHUB RELEASES -->
+      <div id="uploadGithubPanel" style="display:flex; flex-direction:column; gap:13px;">
+        <div class="gh-step-box">
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px;">
+            <span style="font-family:var(--font-display); font-size:0.88rem; font-weight:700; color:var(--color-ink);">1. Pilih Lagu (Favorit, Playlist, atau Pencarian)</span>
+            <span class="mono" style="font-size:0.74rem; color:var(--color-gold);" id="ghSelectedCountBadge">0 dipilih</span>
+          </div>
+
+          <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px;">
+            <button class="chip-btn is-active" data-gh-src="liked" type="button">Favorit (Liked)</button>
+            <button class="chip-btn" data-gh-src="playlist" type="button">Playlist</button>
+            <button class="chip-btn" data-gh-src="search" type="button">Cari Semua Lagu</button>
+          </div>
+
+          <select class="text-input" id="ghPlaylistSelect" hidden style="margin-bottom:8px;" aria-label="Pilih playlist sumber"></select>
+
+          <input
+            class="text-input"
+            id="ghTrackSearchInput"
+            type="search"
+            placeholder="Cari judul lagu atau artis dari 10.000+ katalog..."
+            autocomplete="off"
+            hidden
+            style="margin-bottom:8px;"
+            aria-label="Cari lagu untuk diupload ke GitHub"
+          />
+
+          <div class="gh-pick-list" id="ghTrackPickList"></div>
+        </div>
+
+        <div class="gh-step-box">
+          <div style="font-family:var(--font-display); font-size:0.88rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">2. Pasangkan File Audio (.mp3 / .m4a) Milikmu</div>
+          <div style="font-size:0.77rem; color:var(--color-muted); margin-bottom:8px; line-height:1.45;">
+            Pilih 1 atau banyak file audio sekaligus — Cikify otomatis memasangkannya dengan lagu pilihan di atas (termasuk judul, artis, &amp; cover album asli untuk Dynamic Island).
+          </div>
+          <input class="text-input" id="ghAudioFilesInput" type="file" multiple accept=".mp3,.m4a,.aac,.ogg,.wav,.flac,audio/*" style="padding-top:8px;" />
+          <div class="gh-pair-list" id="ghPairedList" hidden></div>
+        </div>
+
+        <form id="ghAutoUploadForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div style="display:grid; grid-template-columns: minmax(0, 1fr) 115px; gap:8px;">
+            <div class="form-field">
+              <label class="form-label" for="ghUploadRepoInput">Repo GitHub</label>
+              <input class="text-input" id="ghUploadRepoInput" type="text" value="yusufraffy17-cloud/cikify-music" required />
+            </div>
+            <div class="form-field">
+              <label class="form-label" for="ghUploadTagInput">Tag Release</label>
+              <input class="text-input" id="ghUploadTagInput" type="text" value="audio-v1" required />
+            </div>
+          </div>
+
+          <div class="form-field">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+              <label class="form-label" for="ghUploadTokenInput">GitHub Token (izin Contents: Read &amp; Write)</label>
+              <a href="https://github.com/settings/tokens?type=beta" target="_blank" rel="noopener noreferrer" style="font-size:0.74rem; color:var(--color-gold); text-decoration:underline; text-underline-offset:2px;">Buat Token Gratis</a>
+            </div>
+            <input class="text-input" id="ghUploadTokenInput" type="password" placeholder="github_pat_... atau ghp_..." autocomplete="off" required />
+          </div>
+
+          <label class="sync-toggle-row" style="padding:8px 10px;">
+            <input type="checkbox" id="ghRememberTokenCheck" checked />
+            <span>Simpan token aman di browser perangkat ini &amp; otomatis update <code>audio-library.json</code> di GitHub agar langsung muncul di iPhone</span>
+          </label>
+
+          <div id="ghUploadProgressBox" class="gh-upload-status" hidden></div>
+
+          <button type="submit" class="primary-gold-btn" id="ghUploadSubmitBtn">Upload Otomatis ke GitHub Releases</button>
+        </form>
+      </div>
+
+      <!-- TAB 1: 1-TAP GITHUB RELEASES SYNC + BULK PASTE MULTIPLE LINKS -->
+      <div id="uploadAudioBulkPanel" style="display:flex; flex-direction:column; gap:14px;" hidden>
+        <div class="bulk-gh-box">
+          <div style="font-family:var(--font-display); font-size:0.9rem; font-weight:700; color:var(--color-ink); margin-bottom:4px;">1-Klik Muat Otomatis dari GitHub Releases</div>
+          <div style="font-size:0.78rem; color:var(--color-ink-2); margin-bottom:10px; line-height:1.45;">
+            Upload file <code>.mp3</code> / <code>.m4a</code> ke menu <strong>Releases</strong> di repo GitHub kamu, lalu klik tombol di bawah — semua lagu, judul, artis, &amp; cover otomatis terpasang tanpa salin link satu-satu!
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <input class="text-input" id="ghReleaseRepoInput" type="text" value="yusufraffy17-cloud/cikify-music" placeholder="username/nama-repo" style="flex:1; min-width:190px;" aria-label="Nama repository GitHub" />
+            <button type="button" class="primary-gold-btn" id="syncGhReleasesBtn">Muat dari GitHub</button>
+          </div>
+        </div>
+
+        <form id="uploadAudioBulkForm" style="display:flex; flex-direction:column; gap:10px;">
+          <div class="form-field">
+            <label class="form-label" for="bulkCloudUrls">Atau Tempel Banyak Link Sekaligus (1 link per baris)</label>
+            <textarea
+              class="text-area-input"
+              id="bulkCloudUrls"
+              rows="5"
+              placeholder="Tempel 1 sampai 100+ link .mp3 / .m4a (satu per baris)&#10;Contoh:&#10;https://github.com/.../Dewa%2019%20-%20Pupus.mp3&#10;https://github.com/.../Bernadya%20-%20Satu%20Bulan.mp3"
+            ></textarea>
+          </div>
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+            <span style="font-size:0.76rem; color:var(--color-muted);">Judul, artis, &amp; cover album otomatis dicocokkan dari katalog.</span>
+            <button type="submit" class="primary-gold-btn" id="bulkImportSubmitBtn">Impor Semua Link</button>
+          </div>
+        </form>
+      </div>
+
+      <form id="uploadAudioFileForm" style="display:flex; flex-direction:column; gap:12px;" hidden>
+        <div class="form-field">
+          <label class="form-label" for="audioFileInput">Pilih File Audio (.mp3, .m4a, .aac, .wav) — Khusus Server Lokal Laptop</label>
+          <input class="text-input" id="audioFileInput" type="file" accept=".mp3,.m4a,.aac,.ogg,.wav,.flac,audio/*" required style="padding-top:8px;" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioFileTitle">Judul Lagu</label>
+          <input class="text-input" id="audioFileTitle" type="text" placeholder="Otomatis terisi dari nama file" required maxlength="100" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioFileArtist">Penyanyi / Artis</label>
+          <input class="text-input" id="audioFileArtist" type="text" placeholder="Contoh: Bernadya, Dewa 19, Nadin Amizah" required maxlength="80" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioFileGenre">Genre</label>
+          <select class="text-input" id="audioFileGenre">
+            <option value="Pop Indonesia">Pop Indonesia</option>
+            <option value="Pop Internasional">Pop Internasional</option>
+            <option value="Indie & Folk">Indie &amp; Folk</option>
+            <option value="Reggae">Reggae</option>
+            <option value="Alt-Pop & R&B">Alt-Pop &amp; R&amp;B</option>
+            <option value="Pop Rock & Klasik">Pop Rock &amp; Klasik</option>
+            <option value="K-Pop & J-Pop">K-Pop &amp; J-Pop</option>
+            <option value="Hip-Hop & Rap">Hip-Hop &amp; Rap</option>
+            <option value="Dangdut & Koplo">Dangdut &amp; Koplo</option>
+            <option value="Akustik & Chill">Akustik &amp; Chill</option>
+          </select>
+        </div>
+        <button type="submit" class="primary-gold-btn" id="uploadFileSubmitBtn">Simpan ke Server Streaming</button>
+      </form>
+
+      <form id="uploadAudioUrlForm" style="display:flex; flex-direction:column; gap:12px;" hidden>
+        <div class="form-field">
+          <label class="form-label" for="audioCloudUrl">URL Langsung Audio (HTTPS .mp3 / .m4a)</label>
+          <input class="text-input" id="audioCloudUrl" type="url" placeholder="https://github.com/.../releases/download/.../lagu.mp3" required />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioCloudTitle">Judul Lagu</label>
+          <input class="text-input" id="audioCloudTitle" type="text" placeholder="Judul lagu" required maxlength="100" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioCloudArtist">Penyanyi / Artis</label>
+          <input class="text-input" id="audioCloudArtist" type="text" placeholder="Nama penyanyi" required maxlength="80" />
+        </div>
+        <div class="form-field">
+          <label class="form-label" for="audioCloudGenre">Genre</label>
+          <select class="text-input" id="audioCloudGenre">
+            <option value="Pop Indonesia">Pop Indonesia</option>
+            <option value="Pop Internasional">Pop Internasional</option>
+            <option value="Indie & Folk">Indie &amp; Folk</option>
+            <option value="Reggae">Reggae</option>
+            <option value="Alt-Pop & R&B">Alt-Pop &amp; R&amp;B</option>
+            <option value="Pop Rock & Klasik">Pop Rock &amp; Klasik</option>
+            <option value="K-Pop & J-Pop">K-Pop &amp; J-Pop</option>
+            <option value="Hip-Hop & Rap">Hip-Hop &amp; Rap</option>
+            <option value="Dangdut & Koplo">Dangdut &amp; Koplo</option>
+            <option value="Akustik & Chill">Akustik &amp; Chill</option>
+          </select>
+        </div>
+        <button type="submit" class="primary-gold-btn" id="uploadUrlSubmitBtn">Tambahkan Link Stream</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- PIN UNLOCK DIALOG (Hanya muncul saat ingin buka kunci / keluar web; musik tetap bebas dipakai!) -->
+  <div class="pin-lock-overlay" id="pinLockOverlay" role="dialog" aria-modal="true" aria-labelledby="pinLockTitle">
+    <div class="pin-lock-card">
+      <div class="pin-lock-badge">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+        <span id="pinLockStatusText">Mode Kunci Web Aktif · Anti-Keluar</span>
+      </div>
+
+      <h2 class="pin-lock-heading" id="pinLockTitle">Masukkan PIN untuk Buka Kunci &amp; Keluar Web</h2>
+      <div class="pin-lock-lyric" id="lockActiveLyric">Masukkan PIN 4 digit untuk menonaktifkan kunci web</div>
+
+      <div class="pin-dots" id="pinDots" aria-label="Indikator PIN">
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+        <span class="pin-dot"></span>
+      </div>
+
+      <div class="pin-error-msg" id="pinErrorMsg" role="alert" aria-live="polite"></div>
+
+      <div class="pin-keypad" role="group" aria-label="Papan tombol PIN">
+        <button class="pin-key" data-pin-digit="1" type="button">1</button>
+        <button class="pin-key" data-pin-digit="2" type="button">2</button>
+        <button class="pin-key" data-pin-digit="3" type="button">3</button>
+        <button class="pin-key" data-pin-digit="4" type="button">4</button>
+        <button class="pin-key" data-pin-digit="5" type="button">5</button>
+        <button class="pin-key" data-pin-digit="6" type="button">6</button>
+        <button class="pin-key" data-pin-digit="7" type="button">7</button>
+        <button class="pin-key" data-pin-digit="8" type="button">8</button>
+        <button class="pin-key" data-pin-digit="9" type="button">9</button>
+        <button class="pin-key is-fn" id="pinClearBtn" type="button">Ulang</button>
+        <button class="pin-key" data-pin-digit="0" type="button">0</button>
+        <button class="pin-key is-fn" id="pinBackspaceBtn" type="button" aria-label="Hapus digit">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4H8l-7 8 7 8h13a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2z"/><line x1="18" y1="9" x2="12" y2="15"/><line x1="12" y1="9" x2="18" y2="15"/></svg>
+        </button>
+      </div>
+
+      <button type="button" class="action-ghost-btn" id="pinCancelBtn" style="margin-top:2px;">Batal (Tetap di Cikify)</button>
+
+      <div class="pin-ios-tip">
+        Tips iPhone: agar tombol Home/usap keluar sistem iOS juga terkunci sambil tetap bebas pilih lagu, aktifkan <strong>Akses Terpandu</strong> (Pengaturan → Aksesibilitas → PIN 0000) lalu klik 3× tombol samping iPhone.
+      </div>
+    </div>
+  </div>
+
+  <!-- NATIVE HTML5 AUDIO ELEMENT (100% iPhone Background & Sleep Mode Playback) -->
+  <audio id="nativeAudio" preload="metadata" playsinline webkit-playsinline></audio>
+
+  <!-- PERMANENT YOUTUBE IFRAME PLAYER -->
+  <div class="yt-host" id="ytHost">
+    <div id="ytPlayerMount"></div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://www.youtube.com/iframe_api"></script>
+  <script type="module" src="/js/app.js?v=25"></script>
+</body>
+</html>

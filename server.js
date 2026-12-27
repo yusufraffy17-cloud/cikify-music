@@ -62,6 +62,8 @@ const CWD_PUBLIC_DIR = path.join(process.cwd(), 'public');
 const CATALOG_PATH = path.join(__dirname, 'data', 'catalog.json');
 const AUDIO_LIB_PATH = path.join(__dirname, 'data', 'audio-library.json');
 const PUBLIC_AUDIO_LIB_PATH = path.join(__dirname, 'public', 'data', 'audio-library.json');
+const USER_PLAYLISTS_PATH = path.join(__dirname, 'data', 'user-playlists.json');
+const PUBLIC_USER_PLAYLISTS_PATH = path.join(__dirname, 'public', 'data', 'user-playlists.json');
 const AUDIO_UPLOAD_DIR = path.join(__dirname, 'uploads', 'audio');
 const PORT = parseInt(process.env.PORT || '3000', 10);
 
@@ -511,10 +513,14 @@ async function handleSmartSearch(query, res) {
       .then((r) => (r.ok ? r.json() : []))
       .catch(() => []),
 
-    // 2. Direct YouTube search
-    scrapeYouTubeQuery(`${clean} official audio`).catch(() => []),
+    // 2. Direct YouTube search (join spaced romaji syllables like "shi ra" -> "shira" when short syllables)
+    scrapeYouTubeQuery(
+      /^[a-z]{1,3}(\s+[a-z]{1,3}){1,4}$/i.test(clean)
+        ? `${clean.replace(/\s+/g, '')} japanese song official`
+        : `${clean} official audio`
+    ).catch(() => []),
 
-    // 3. YouTube lyric-phrase search (great for Indonesian lyric fragments!)
+    // 3. YouTube lyric-phrase search (great for Indonesian & Romaji Japanese lyric fragments!)
     clean.split(/\s+/).length >= 3
       ? scrapeYouTubeQuery(`${clean} lirik lagu`).catch(() => [])
       : Promise.resolve([]),
@@ -1230,6 +1236,202 @@ async function handleGithubLibraryCommit(req, res) {
   }
 }
 
+// ================= CROSS-DEVICE PLAYLIST & LIKED SYNC =================
+
+function emptyUserPlaylistsStore() {
+  return {
+    version: 1,
+    updatedAt: 0,
+    customPlaylists: [],
+    likedIds: [],
+    deletedPlaylistIds: [],
+  };
+}
+
+function normalizeUserPlaylistsStore(raw) {
+  if (!raw || typeof raw !== 'object') return emptyUserPlaylistsStore();
+  const customPlaylists = Array.isArray(raw.customPlaylists)
+    ? raw.customPlaylists
+        .filter((p) => p && typeof p === 'object' && p.id && p.name)
+        .map((p) => ({
+          id: String(p.id),
+          name: String(p.name).slice(0, 80),
+          description: String(p.description || 'Playlist pribadi di Cikify.').slice(0, 180),
+          creator: String(p.creator || 'Kamu').slice(0, 40),
+          tag: String(p.tag || 'Playlist Kamu').slice(0, 32),
+          covers: Array.isArray(p.covers) ? p.covers.slice(0, 4) : [],
+          trackIds: Array.isArray(p.trackIds) ? Array.from(new Set(p.trackIds.map(String))) : [],
+          updatedAt: Number(p.updatedAt) || Number(raw.updatedAt) || Date.now(),
+        }))
+    : [];
+  const likedIds = Array.isArray(raw.likedIds) ? Array.from(new Set(raw.likedIds.map(String))) : [];
+  const deletedPlaylistIds = Array.isArray(raw.deletedPlaylistIds)
+    ? Array.from(new Set(raw.deletedPlaylistIds.map(String))).slice(-100)
+    : [];
+  return {
+    version: 1,
+    updatedAt: Number(raw.updatedAt) || 0,
+    customPlaylists,
+    likedIds,
+    deletedPlaylistIds,
+  };
+}
+
+function mergeUserPlaylistsStores(baseRaw, incomingRaw, { authoritative = false } = {}) {
+  const base = normalizeUserPlaylistsStore(baseRaw);
+  const inc = normalizeUserPlaylistsStore(incomingRaw);
+  const deletedSet = new Set([...base.deletedPlaylistIds, ...inc.deletedPlaylistIds]);
+
+  const byId = new Map();
+  for (const p of base.customPlaylists) {
+    if (!deletedSet.has(p.id)) byId.set(p.id, p);
+  }
+  for (const p of inc.customPlaylists) {
+    if (deletedSet.has(p.id)) continue;
+    const prev = byId.get(p.id);
+    if (!prev || authoritative || (p.updatedAt || 0) >= (prev.updatedAt || 0)) {
+      byId.set(p.id, p);
+    }
+  }
+
+  const mergedPlaylists = Array.from(byId.values()).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  const mergedLikes = authoritative
+    ? inc.likedIds
+    : (inc.updatedAt || 0) >= (base.updatedAt || 0)
+    ? inc.likedIds
+    : Array.from(new Set([...base.likedIds, ...inc.likedIds]));
+
+  return {
+    version: 1,
+    updatedAt: Math.max(base.updatedAt || 0, inc.updatedAt || 0, Date.now()),
+    customPlaylists: mergedPlaylists,
+    likedIds: mergedLikes,
+    deletedPlaylistIds: Array.from(deletedSet).slice(-100),
+  };
+}
+
+async function readLocalUserPlaylists() {
+  const raw = await readFirstExisting([
+    USER_PLAYLISTS_PATH,
+    PUBLIC_USER_PLAYLISTS_PATH,
+    path.join(process.cwd(), 'data', 'user-playlists.json'),
+    path.join(CWD_PUBLIC_DIR, 'data', 'user-playlists.json'),
+  ]);
+  if (!raw) return emptyUserPlaylistsStore();
+  try {
+    return normalizeUserPlaylistsStore(JSON.parse(raw.toString('utf8')));
+  } catch {
+    return emptyUserPlaylistsStore();
+  }
+}
+
+async function writeLocalUserPlaylists(store) {
+  if (process.env.VERCEL) return;
+  const json = JSON.stringify(store, null, 2);
+  await fs.mkdir(path.dirname(USER_PLAYLISTS_PATH), { recursive: true }).catch(() => {});
+  await fs.writeFile(USER_PLAYLISTS_PATH, json, 'utf8').catch(() => {});
+  await fs.mkdir(path.dirname(PUBLIC_USER_PLAYLISTS_PATH), { recursive: true }).catch(() => {});
+  await fs.writeFile(PUBLIC_USER_PLAYLISTS_PATH, json, 'utf8').catch(() => {});
+}
+
+async function handleCloudPlaylistsGet(url, req, res) {
+  try {
+    const repo = String(url.searchParams.get('repo') || 'yusufraffy17-cloud/cikify-music')
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\/+$/, '');
+    const token = String(req.headers['x-github-token'] || '').trim();
+    if (!/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+      return sendJson(res, 400, { error: 'Format repo GitHub tidak valid.' });
+    }
+
+    const ghHeaders = {
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CikifyPlaylistSync/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    };
+
+    const apiUrl = `https://api.github.com/repos/${repo}/contents/data/user-playlists.json`;
+    const ghRes = await fetch(apiUrl, { headers: ghHeaders, signal: AbortSignal.timeout(9000) });
+    if (ghRes.status === 404) {
+      const localFallback = await readLocalUserPlaylists();
+      return sendJson(res, 200, { ok: true, source: 'empty', store: localFallback });
+    }
+    if (!ghRes.ok) {
+      const localFallback = await readLocalUserPlaylists();
+      return sendJson(res, 200, { ok: true, source: 'local_fallback', store: localFallback, warning: `GitHub HTTP ${ghRes.status}` });
+    }
+    const meta = await ghRes.json();
+    const decoded = Buffer.from(String(meta.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+    const store = normalizeUserPlaylistsStore(JSON.parse(decoded));
+    return sendJson(res, 200, { ok: true, source: 'github', sha: meta.sha, store });
+  } catch (err) {
+    const localFallback = await readLocalUserPlaylists();
+    return sendJson(res, 200, { ok: true, source: 'local_fallback', store: localFallback, warning: err.message });
+  }
+}
+
+async function handleCloudPlaylistsPost(req, res) {
+  try {
+    const body = await readJsonBody(req);
+    const repo = String(body.repo || req.headers['x-github-repo'] || 'yusufraffy17-cloud/cikify-music')
+      .trim()
+      .replace(/^https?:\/\/github\.com\//i, '')
+      .replace(/\/+$/, '');
+    const token = String(body.token || req.headers['x-github-token'] || '').trim();
+    if (!token || !/^[^/\s]+\/[^/\s]+$/.test(repo)) {
+      return sendJson(res, 400, { error: 'Token GitHub & nama repo wajib diisi untuk menyimpan sinkronisasi cloud.' });
+    }
+
+    const ghHeaders = {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'CikifyPlaylistSync/1.0',
+      'X-GitHub-Api-Version': '2022-11-28',
+    };
+
+    const apiUrl = `https://api.github.com/repos/${repo}/contents/data/user-playlists.json`;
+    let remoteStore = emptyUserPlaylistsStore();
+    let sha = undefined;
+
+    const getRes = await fetch(apiUrl, { headers: ghHeaders, signal: AbortSignal.timeout(9000) });
+    if (getRes.ok) {
+      const meta = await getRes.json();
+      sha = meta.sha;
+      try {
+        const decoded = Buffer.from(String(meta.content || '').replace(/\n/g, ''), 'base64').toString('utf8');
+        remoteStore = normalizeUserPlaylistsStore(JSON.parse(decoded));
+      } catch {}
+    }
+
+    const merged = mergeUserPlaylistsStores(remoteStore, body, { authoritative: Boolean(body.authoritative) });
+    const contentB64 = Buffer.from(JSON.stringify(merged, null, 2), 'utf8').toString('base64');
+
+    const putRes = await fetch(apiUrl, {
+      method: 'PUT',
+      headers: { ...ghHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: `Sync Cikify playlists (${merged.customPlaylists.length} playlist, ${merged.likedIds.length} disukai)`,
+        content: contentB64,
+        ...(sha ? { sha } : {}),
+      }),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!putRes.ok) {
+      const errTxt = await putRes.text();
+      return sendJson(res, putRes.status, { error: `Gagal simpan playlist ke Cloud GitHub: ${errTxt.slice(0, 150)}` });
+    }
+
+    await writeLocalUserPlaylists(merged);
+    broadcastEvent('playlists_updated', { senderId: body.senderId || null, store: merged });
+    return sendJson(res, 200, { ok: true, source: 'github', store: merged });
+  } catch (err) {
+    return sendJson(res, 500, { error: 'Gagal sinkronisasi playlist ke cloud', detail: err.message });
+  }
+}
+
 async function handleAudioRangeStream(fileNameParam, req, res) {
   const safeName = path.basename(decodeURIComponent(fileNameParam || ''));
   if (!safeName || safeName.includes('..')) {
@@ -1354,6 +1556,35 @@ export async function handleRequest(req, res) {
   // API: Commit updated public/data/audio-library.json directly into user's GitHub repo so Vercel/iPhone auto-updates
   if (url.pathname === '/api/github/sync-library' && req.method === 'POST') {
     await handleGithubLibraryCommit(req, res);
+    return;
+  }
+
+  // API: Cross-Device User Playlists & Liked Songs Sync (Local LAN SSE + Cloud GitHub Live!)
+  if (url.pathname === '/api/playlists/local' && req.method === 'GET') {
+    const store = await readLocalUserPlaylists();
+    return sendJson(res, 200, { ok: true, source: 'local', store });
+  }
+
+  if (url.pathname === '/api/playlists/local' && req.method === 'POST') {
+    try {
+      const body = await readJsonBody(req);
+      const current = await readLocalUserPlaylists();
+      const merged = mergeUserPlaylistsStores(current, body, { authoritative: Boolean(body.authoritative) });
+      await writeLocalUserPlaylists(merged);
+      broadcastEvent('playlists_updated', { senderId: body.senderId || null, store: merged });
+      return sendJson(res, 200, { ok: true, source: 'local', store: merged });
+    } catch (err) {
+      return sendJson(res, 400, { error: 'Gagal menyimpan playlist lokal', detail: err.message });
+    }
+  }
+
+  if (url.pathname === '/api/playlists/cloud' && req.method === 'GET') {
+    await handleCloudPlaylistsGet(url, req, res);
+    return;
+  }
+
+  if (url.pathname === '/api/playlists/cloud' && req.method === 'POST') {
+    await handleCloudPlaylistsPost(req, res);
     return;
   }
 
